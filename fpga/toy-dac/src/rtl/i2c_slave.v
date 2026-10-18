@@ -13,7 +13,7 @@
 // it (external pull-ups, or the bus master, hold it high).
 
 module i2c_slave #(
-    parameter [6:0] I2C_ADDR = 7'h50
+    parameter [6:0] I2C_ADDR = 7'h55
 )(
     input  wire       clk,
     input  wire       rst,

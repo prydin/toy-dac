@@ -2,10 +2,14 @@
 #include <LiquidCrystal_I2C.h>
 #include <OneButton.h>
 #include "AcceleratedRotaryEncoder.h"
+#include "I2C_eeprom.h"
+
+I2C_eeprom eeprom(0x50, I2C_DEVICESIZE_24LC16);
+
 constexpr uint8_t kLcdAddress = 0x27;
 constexpr uint8_t kLcdColumns = 20;
 constexpr uint8_t kLcdRows = 4;
-constexpr uint8_t kDACdAddress = 0x50;
+constexpr uint8_t kDACdAddress = 0x60;
 constexpr time_t kBounceGuardDuration = 200; // in milliseconds
 
 // DAC Control bits and registers
@@ -29,9 +33,23 @@ constexpr uint8_t kDACControlInhibitInterpolation = 2;
 constexpr uint8_t kDACControlOutputMute = 3;
 constexpr uint8_t kDACControlInputMute = 4;
 
+// Timeout before settings changes are applied to EEPROM
+constexpr time_t kSettingsChangeTimeout = 1000; // in milliseconds
+
+// EEPROM addresses for storing settings
+constexpr uint16_t kEEPROMUserSettingAddress = 0x00;
+constexpr uint16_t kEEPROMDitherAddress = 0x02;
+
 AcceleratedRotaryEncoder volumeKnob(1, 4); // Pins 1 and 4 for the rotary encoder
 
-typedef struct DACStatus
+struct alignas(4) UserSettings
+{
+    float volume;
+    bool ditherEnabled;
+    bool inhibitInterpolation;
+};
+
+struct DACStatus
 {
     float fs;
     uint8_t fifoFullness;
@@ -44,29 +62,64 @@ typedef struct DACStatus
     float volume;
     int32_t asrcAdjustment;
     int16_t asrcError;
-} DACStatus;
+};
 
 LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, kLcdRows);
 
+UserSettings userSettings;
+
 OneButton ditherButton(3, true); // Pin 3, active low
-bool ditherEnabled = true;
-bool forceDisplayUpdate = true;
+bool settingsDirty = true;
 
 // Increments locally with no I2C involved, isolates Arduino-side bugs from bus/DAC issues.
 uint16_t debugCounter = 0;
 
+// Quick update of user control settings to be used when quickly reflecting changes on the LCD
+// without having to query the DAC over I2C.
+void printUserSettings(const UserSettings &settings)
+{
+    lcd.setCursor(0, 0);
+    lcd.print("Dit: " + String(settings.ditherEnabled ? "On " : "Off"));
+    lcd.setCursor(10, 0);
+    lcd.print("FIR: " + String(settings.inhibitInterpolation ? "Off" : "On "));
+    lcd.setCursor(0, 1);
+    lcd.setCursor(7, 3);
+    lcd.print(String(settings.volume, 2) + "dB  ");
+}
+
+void printVolume(const float volume)
+{
+    lcd.setCursor(7, 3);
+    lcd.print(String(volume, 0) + "dB  ");
+}
+
+void printDither(const bool ditherEnabled)
+{
+    lcd.setCursor(0, 0);
+    lcd.print("Dit: " + String(ditherEnabled ? "On " : "Off"));
+}
+
+void printInhibitInterpolation(const bool inhibitInterpolation)
+{
+    lcd.setCursor(10, 0);
+    lcd.print("FIR: " + String(inhibitInterpolation ? "Off" : "On "));
+}
+
+// Used for the actual status of the DAC. To be called once per second
 void printDACStatus(const DACStatus &status)
 {
+    printUserSettings(userSettings);
+    /*
     lcd.setCursor(0, 0);
     lcd.print("Dit: " + String(status.ditherEnabled ? "On " : "Off"));
     lcd.setCursor(10, 0);
     lcd.print("FIR: " + String(status.inhibitInterpolation ? "Off" : "On "));
-//    lcd.setCursor(0, 1);
-//    lcd.print("DAC Status: OK");
-    lcd.setCursor(0, 1);
+    */
+    lcd.setCursor(0, 1); 
     lcd.print((status.rateLocked ? String(status.fs, 1) : "--.-") + "kHz");
     lcd.setCursor(10, 1);
     lcd.print("FIFO: " + String(status.fifoFullness) + "% ");
+    /*
     lcd.setCursor(7, 3);
     lcd.print(String(status.volume, 2) + "dB  ");
     lcd.setCursor(0, 2);
@@ -79,6 +132,7 @@ void printDACStatus(const DACStatus &status)
     }
     bar[20] = '\0';
     lcd.print(bar);
+    */
 }
 
 bool readDACRegister(uint8_t reg, uint8_t &value)
@@ -97,7 +151,7 @@ bool readDACRegister(uint8_t reg, uint8_t &value)
     if (Wire.available() == 1)
     {
         value = Wire.read();
-        Serial.printf("Read byte from reg %02X: %02X\n", reg, value);
+        // Serial.printf("Read byte from reg %02X: %02X\n", reg, value);
         return true;
     }
     Serial.printf("Failed to read byte from reg %02X\n", reg);
@@ -174,64 +228,122 @@ void updateDACControl(uint8_t controlValue, uint8_t updateMask)
 void setVolume(uint8_t volume)
 {
     writeDACRegister(kDACVolumetRegister, volume);
+    printVolume(volume);
 }
 
 void setDither(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlDither) : 0, 1 << kDACControlDither);
+    printDither(enable);
 }
 
 void setTestTone(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlTestTone) : 0, 1 << kDACControlTestTone);
+    // printTestTone(enable);
 }
 
 void setInhibitInterpolation(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlInhibitInterpolation) : 0, 1 << kDACControlInhibitInterpolation);
+    printInhibitInterpolation(enable);
 }
 
 void setInputMute(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlInputMute) : 0, 1 << kDACControlInputMute);
+    // printInputMute(enable);
 }
 
 void setOutputMute(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlOutputMute) : 0, 1 << kDACControlOutputMute);
+    // printOutputMute(enable);
 }
 
 void setup()
 {
     Serial.begin(9600);
+
+    // Try to communicate the DAC by reading the control register
+    delay(100);
     Wire.begin();
+    uint8_t controlValue;
+    bool dacGood = false;
+    for(int i = 0; i < 5; i++) {
+        if(readDACRegister(kDACControlRegister, controlValue)) {
+            dacGood = true;
+            setOutputMute(true);
+            break;
+        }
+        Serial.println("DAC not responding, retrying...");
+        delay(1000);
+    }
+    
+    // Wait until everything has settled
+    delay(1000);
     lcd.init();
     lcd.backlight();
     lcd.setCursor(0, 0);
+    lcd.clear();
 
+    // Initial wait for DAC failed, but now we have a display so we can tell
+    // the user about it.
+    if(!dacGood) {
+        String message = "DAC not responding";
+        lcd.setCursor(10 - message.length() / 2, 0);
+        lcd.print(message);
+        int count = 0;
+        String blank = "          ";
+        while(!readDACRegister(kDACControlRegister, controlValue)) {
+            Serial.println("Waiting for DAC to respond (second pass)...");
+            delay(1000);
+            count++;
+            lcd.setCursor(10 - blank.length() / 2, 1);
+            lcd.print(blank); // Clear previous dots
+            lcd.setCursor(10 - blank.length() / 2 + count % blank.length(), 1);
+            lcd.print("*");
+        }
+        lcd.clear();
+    }
+    dacGood = true;
+    setOutputMute(true);
+
+    int result = eeprom.begin();
+    Serial.println("EEPROM begin result: " + String(result));
+    result = eeprom.readBlock(kEEPROMUserSettingAddress, (uint8_t*) &userSettings, sizeof(userSettings));
+    Serial.println("EEPROM read result: " + String(result));
+
+    if(result != sizeof(userSettings)) {
+        // Set default values if not successfully read from EEPROM
+        userSettings.ditherEnabled = false; // Default value for dither
+        userSettings.volume = 128; // Default value for volume
+    }
     // Make pin 3 an input with an internal pull-up resistor
     pinMode(4, INPUT_PULLUP);
     pinMode(1, INPUT_PULLUP); 
     pinMode(3, INPUT_PULLUP); // For the rotary encoder
 
     ditherButton.attachClick([]() {
-        ditherEnabled = !ditherEnabled;
-        setDither(ditherEnabled);
-        forceDisplayUpdate = true;
+        userSettings.ditherEnabled = !userSettings.ditherEnabled;
+        setDither(userSettings.ditherEnabled);
+        settingsDirty = true;
     });
 
     volumeKnob.setMaxPosition(255);
     volumeKnob.setMinPosition(0);
-    volumeKnob.setPosition(128);
 
-    setDither(ditherEnabled);
-    setVolume(128);
+    setDither(userSettings.ditherEnabled);
+    setVolume(userSettings.volume);
+    setOutputMute(false);
 }
 
 void loop()
 {
     static DACStatus status = {0.0, 0, false, false, false, false, false};
     static time_t lastUpdate = 0;
+    static time_t lastChange = millis();
+    static bool userSettingsUpdatePending = false;
     long volume;
 
     // Tick the controls
@@ -239,12 +351,25 @@ void loop()
     volumeKnob.tick();
 
     if (volumeKnob.getNewPosition(volume)) {
+        settingsDirty = true;
+        userSettings.volume = volume;
         setVolume(volume);
-        forceDisplayUpdate = true;
+        printVolume(volume);
     }
 
-    // Time to update?
-    if (forceDisplayUpdate || (millis() - lastUpdate >= 1000))
+    if(settingsDirty) {
+        userSettingsUpdatePending = true;
+        lastChange = millis();
+    }
+
+    if (userSettingsUpdatePending && (millis() - lastChange >= kSettingsChangeTimeout)) {
+        int result = eeprom.writeBlock(kEEPROMUserSettingAddress, (uint8_t*)  &userSettings, sizeof(userSettings));
+        Serial.println("EEPROM write result: " + String(result));
+        userSettingsUpdatePending = false;
+    }
+
+    // Full update of DAC status
+    if (millis() - lastUpdate >= 1000)
     {
         readDACStatus(status);
         printDACStatus(status);
@@ -252,19 +377,10 @@ void loop()
         uint8_t low, high;
         readDACRegister(10, low);
         readDACRegister(11, high);
-        uint16_t servoFifo =
-            uint16_t(low) |
-            (uint16_t(high) << 8);
 
-        forceDisplayUpdate = false;
+        settingsDirty = false;
         lastUpdate = millis();
-        Serial.printf("ASRC Error: %d, ASRC Adjustment: %d, FIFO: %u, Servo FIFO: %u\n", status.asrcError, status.asrcAdjustment, status.fifoFullness, servoFifo);
-        Serial.printf("FIFO servo bytes: %02X %02X\n", low, high);
-
-        uint8_t lo, hi;
-        readDACRegister(0x0C, lo);
-        readDACRegister(0x0D, hi);
-        uint16_t debugCounter = uint16_t(lo) | (uint16_t(hi) << 8);
-        Serial.printf("Debug Counter: %04x\n", debugCounter);
+        //Serial.printf("ASRC Error: %d, ASRC Adjustment: %d, FIFO: %u, Servo FIFO: %u\n", status.asrcError, status.asrcAdjustment, status.fifoFullness, servoFifo);
+        //Serial.printf("FIFO servo bytes: %02X %02X\n", low, high);
     }
 }

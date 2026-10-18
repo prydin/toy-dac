@@ -182,7 +182,7 @@ module registers #(
     assign i2c_sda = i2c_sda_oe ? 1'b0 : 1'bz;
 
     i2c_slave #(
-        .I2C_ADDR(7'h50)
+        .I2C_ADDR(7'h60)
     ) i2c_inst (
         .clk       (mclk),
         .rst       (rst),
