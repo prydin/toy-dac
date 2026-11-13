@@ -12,6 +12,11 @@ constexpr uint8_t kLcdRows = 4;
 constexpr uint8_t kDACdAddress = 0x60;
 constexpr time_t kBounceGuardDuration = 200; // in milliseconds
 
+// IO pins
+constexpr uint8_t kVolumeKnobPinA = 1;
+constexpr uint8_t kVolumeKnobPinB = 4;
+constexpr uint8_t kDitherButtonPin = 3;
+
 // DAC Control bits and registers
 constexpr uint8_t kDACRateRegister = 0;
 constexpr uint8_t kDACFifoRegister = 1;
@@ -40,7 +45,7 @@ constexpr time_t kSettingsChangeTimeout = 1000; // in milliseconds
 constexpr uint16_t kEEPROMUserSettingAddress = 0x00;
 constexpr uint16_t kEEPROMDitherAddress = 0x02;
 
-AcceleratedRotaryEncoder volumeKnob(1, 4); // Pins 1 and 4 for the rotary encoder
+AcceleratedRotaryEncoder volumeKnob(kVolumeKnobPinA, kVolumeKnobPinB); // Pins 1 and 4 for the rotary encoder
 
 struct alignas(4) UserSettings
 {
@@ -68,11 +73,18 @@ LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, kLcdRows);
 
 UserSettings userSettings;
 
-OneButton ditherButton(3, true); // Pin 3, active low
+OneButton ditherButton(kDitherButtonPin , true); // Pin 3, active low
 bool settingsDirty = true;
 
 // Increments locally with no I2C involved, isolates Arduino-side bugs from bus/DAC issues.
 uint16_t debugCounter = 0;
+
+void printVolume(const float volume)
+{
+    lcd.setCursor(7, 3);
+    lcd.print(String(-volume, 0) + "dB  ");
+}
+
 
 // Quick update of user control settings to be used when quickly reflecting changes on the LCD
 // without having to query the DAC over I2C.
@@ -83,14 +95,7 @@ void printUserSettings(const UserSettings &settings)
     lcd.setCursor(10, 0);
     lcd.print("FIR: " + String(settings.inhibitInterpolation ? "Off" : "On "));
     lcd.setCursor(0, 1);
-    lcd.setCursor(7, 3);
-    lcd.print(String(settings.volume, 2) + "dB  ");
-}
-
-void printVolume(const float volume)
-{
-    lcd.setCursor(7, 3);
-    lcd.print(String(volume, 0) + "dB  ");
+    printVolume(settings.volume);
 }
 
 void printDither(const bool ditherEnabled)
@@ -121,7 +126,7 @@ void printDACStatus(const DACStatus &status)
     lcd.print("FIFO: " + String(status.fifoFullness) + "% ");
     /*
     lcd.setCursor(7, 3);
-    lcd.print(String(status.volume, 2) + "dB  ");
+    lcd.print(String(status.volume, 0) + "dB  ");
     lcd.setCursor(0, 2);
     char bar[21];
     int8_t barLength = (80 + status.volume) / 4;

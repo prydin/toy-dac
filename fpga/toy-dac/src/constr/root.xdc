@@ -43,13 +43,11 @@ set_property -dict {PACKAGE_PIN E1 IOSTANDARD LVCMOS33} [get_ports {led[3]}]
 ## Pmod Header JA
 set_property -dict { PACKAGE_PIN J2    IOSTANDARD LVCMOS33 } [get_ports { ext_clk1_enable }]; #IO_L14P_T2_SRCC_34 Sch=ja[1]
 set_property -dict { PACKAGE_PIN H2    IOSTANDARD LVCMOS33 } [get_ports { ext_clk2_enable }]; #IO_L14N_T2_SRCC_34 Sch=ja[2]
-set_property -dict { PACKAGE_PIN H4    IOSTANDARD LVCMOS33 } [get_ports { ext_clk1 }]; #IO_L13P_T2_MRCC_34 Sch=ja[3]
-# ext_clk2 must be on the P-side of its clock-capable pair to drive a
-# BUFGMUX (PLIO-9); F3 is the N-side of the same L11 pair, moved to
-# ja[10] (F4) instead — requires re-wiring the oscillator to ja[10].
-#set_property -dict { PACKAGE_PIN F4    IOSTANDARD LVCMOS33 } [get_ports { ext_clk2 }]; #IO_L11P_T1_SRCC_34 Sch=ja[10]
+# Temporary clock-board wiring: 22.5792 MHz on JA4, 24.576 MHz on JA3.
+# F3 is an N-side clock pin; verify clock routing during implementation.
+set_property -dict { PACKAGE_PIN F3    IOSTANDARD LVCMOS33 } [get_ports { ext_clk1 }]; #IO_L11N_T1_SRCC_34 Sch=ja[4]
+set_property -dict { PACKAGE_PIN H4    IOSTANDARD LVCMOS33 } [get_ports { ext_clk2 }]; #IO_L13P_T2_MRCC_34 Sch=ja[3]
 #set_property -dict { PACKAGE_PIN H3    IOSTANDARD LVCMOS33 } [get_ports { ja[4] }]; #IO_L13N_T2_MRCC_34 Sch=ja[7]
-set_property -dict { PACKAGE_PIN G1    IOSTANDARD LVCMOS33 } [get_ports { ext_clk2 }]; #IO_L12P_T1_MRCC_34 Sch=ja[8]
 #set_property -dict { PACKAGE_PIN G1    IOSTANDARD LVCMOS33 } [get_ports { ja[6] }]; #IO_L12N_T1_MRCC_34 Sch=ja[9]
 #set_property -dict { PACKAGE_PIN F3    IOSTANDARD LVCMOS33 } [get_ports { ja[7] }]; #IO_L11N_T1_SRCC_34 Sch=ja[4]
 
@@ -137,5 +135,4 @@ set_multicycle_path -hold  3 -from $dac_slow_from -to $dac_slow_to
 
 
 # set_input_delay -clock [get_clocks -of_objects [get_pins clocks/inst/mmcm_adv_inst/CLKOUT1]] 15.000 [get_ports {pio1 pio2 pio3 pio4 pio5 pio6 pio7 pio8 pio9 pio16 pio17 pio18 pio19 pio20}]
-
 

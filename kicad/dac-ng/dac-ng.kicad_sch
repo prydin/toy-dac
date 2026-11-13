@@ -3393,6 +3393,12 @@
 		(uuid "139a54c0-c70c-4b99-a7f8-02b1bb726b52")
 	)
 	(junction
+		(at 130.81 31.75)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "21e26699-395e-498b-b92f-b397b22bfb78")
+	)
+	(junction
 		(at 83.82 78.74)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3433,6 +3439,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "6273d945-62c6-4ab2-bc1d-4a2032d477b8")
+	)
+	(junction
+		(at 130.81 29.21)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "64a9b7af-9671-4dd1-a2fc-35343447023e")
 	)
 	(junction
 		(at 59.69 45.72)
@@ -4048,6 +4060,16 @@
 	)
 	(wire
 		(pts
+			(xy 130.81 29.21) (xy 138.43 29.21)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "99f786a0-88a7-4b92-80bb-d97ab796fd02")
+	)
+	(wire
+		(pts
 			(xy 213.36 77.47) (xy 213.36 71.12)
 		)
 		(stroke
@@ -4378,6 +4400,16 @@
 	)
 	(wire
 		(pts
+			(xy 138.43 31.75) (xy 130.81 31.75)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ec30549f-a209-4586-b298-26a5c00f598a")
+	)
+	(wire
+		(pts
 			(xy 67.31 92.71) (xy 67.31 90.17)
 		)
 		(stroke
@@ -4510,6 +4542,30 @@
 			)
 		)
 	)
+	(global_label "SDA"
+		(shape bidirectional)
+		(at 138.43 31.75 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "28431a19-fb6d-4046-8d1b-a2f33c33f260")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 146.0946 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "RN"
 		(shape output)
 		(at 187.96 81.28 0)
@@ -4595,6 +4651,30 @@
 		(uuid "a10cbb5b-1ec2-49b0-8787-c5d0e73257a2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 193.2433 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
+	(global_label "SCL"
+		(shape bidirectional)
+		(at 138.43 29.21 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "ac6713b3-87ea-461b-af9c-d4a684b69eae")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 146.0341 29.21 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

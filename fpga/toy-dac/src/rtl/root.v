@@ -5,7 +5,7 @@ module top(
     output wire dac_out_ln,     // DAC delta/sigma out (−), complement of dac_out_l
     output wire dac_out_rn,     // Complement of dac_out_r
     output wire debug1,         // Debug output 
-    output wire debug2,         // Debug output 
+    output wire debug2,         // Unused debug output, held low
     output wire debug3,         // Debug output
     output wire debug4,         // Debug output
     input wire bclk,            // I2S bit clock
@@ -269,7 +269,7 @@ wire input_mute_sclk = input_mute_sclk_r;
 
 // Debug pins.
 //   debug1 = stretched ASRC servo-adjust pulse.
-//   debug2 =Selected external clock (sclk) for oscilloscope probing. 
+//   debug2 = constant LOW; clock output disabled to reduce RF coupling.
 //   debug3 = frame_size_anomaly     — stretched 5 ms HIGH whenever the
 //                                     bclk-edge count between two
 //                                     successive lrclk rising edges is
@@ -641,7 +641,7 @@ mono_ff #(
 );
 assign led0_b = ~led0_b_pulse;
 assign debug1 = led0_b_pulse;
-assign debug2 = sclk;
+assign debug2 = 1'b0;
 
 // ── Internal DDS test tone (1 kHz sine) ──
 // DDS output is 26-bit Two's Complement in a 32-bit tdata field.
