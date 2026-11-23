@@ -7,7 +7,7 @@
 // Generates a fixed ~1 kHz sine wave at the aclk rate.
 //
 //   Phase accumulator : 32 bits
-//   Increment         : round(2^32 * TONE_HZ / ACLK_HZ)
+//   Increment         : round(2^32 * TONE_HZ / selected clock frequency)
 //   Sine table        : 1024 entries × 18-bit signed (full period, no quarter-
 //                       wave folding — simple and small enough for a single
 //                       block-RAM or distributed-RAM inferral)
@@ -29,20 +29,24 @@
 
 module dds #(
     parameter integer ACLK_HZ = 54_000_000,
-    parameter integer TONE_HZ = 1_000
+    parameter integer TONE_HZ = 1_000,
+    parameter integer ACLK_HZ_48 = ACLK_HZ
 )(
     input  wire         aclk,
+    input  wire         family_48,
     output wire         m_axis_data_tvalid,
     output wire [31:0]  m_axis_data_tdata
 );
 
     localparam [31:0] PHASE_INC =
         (((64'd1 << 32) * TONE_HZ) + (ACLK_HZ / 2)) / ACLK_HZ;
+    localparam [31:0] PHASE_INC_48 =
+        (((64'd1 << 32) * TONE_HZ) + (ACLK_HZ_48 / 2)) / ACLK_HZ_48;
 
     reg [31:0] phase = 32'd0;
 
     always @(posedge aclk) begin
-        phase <= phase + PHASE_INC;
+        phase <= phase + (family_48 ? PHASE_INC_48 : PHASE_INC);
     end
 
     // 1024-entry × 18-bit signed sine LUT, populated at elaboration time.

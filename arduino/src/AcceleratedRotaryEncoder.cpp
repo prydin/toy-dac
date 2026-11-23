@@ -40,7 +40,7 @@ void AcceleratedRotaryEncoder::setPosition(long newPosition)
     rawPosition_ = RotaryEncoder::getPosition();
     acceleratedPosition_ = newPosition;
     lastDirection_ = 0;
-    hasNewPosition_ = true;
+    hasNewPosition_ = false;
 }
 
 bool AcceleratedRotaryEncoder::getNewPosition(long& newPosition)

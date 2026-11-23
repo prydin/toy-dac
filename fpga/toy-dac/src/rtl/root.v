@@ -68,9 +68,8 @@ localparam integer MCLK_HZ          = 54_000_000;
 //   SAMPLE_DIV   = sclk / Fs_nominal = 512 (both families)
 //   ASRC_OUT_DIV = 64  -> Fs_out = sclk/64 = 8 x Fs_nominal (exact)
 //   STEP_NOMINAL = round(2^32 x Fs_in/Fs_out) = round(2^32/8)
-// SCLK_HZ_NOM only sizes elaboration-time-only timing (debounce/
-// LED-stretch/DDS tone/CDC-timeout counters) that doesn't need to
-// track the ~8% difference between the two family rates.
+// SCLK_HZ_NOM sizes approximate housekeeping counters and sets the
+// DDS reference frequency for the 44.1 kHz oscillator family.
 localparam integer SCLK_HZ_NOM       = 22_579_200;
 localparam integer ASRC_OUT_DIV      = 64;
 localparam integer SAMPLE_DIV        = 512;
@@ -113,7 +112,7 @@ wire mclk_locked;
 // change event crosses domains (see sclk_bridge.v).
 wire        sclk;
 wire        prst;         // pipeline reset (sclk domain), incl. clock-switch settle
-wire        family_sclk;  // 0 = 44.1k family (ext_clk1), 1 = 48k family (ext_clk2) — unused, kept for future per-family tuning
+wire        family_sclk;  // 0 = 44.1k family (ext_clk1), 1 = 48k family (ext_clk2)
 wire        clk_sel;      // to external_clock mux (mclk domain)
 // Hold everything in reset until the PLL locks and the clock is
 // stable. Without this, the DAC/FIR run on a glitching clock during
@@ -197,6 +196,9 @@ reg dither_en = 1'b1;
 reg bypass_interp_ctrl = 1'b0;   // bit2: bypass upsample interp filter (stub, not yet wired)
 reg output_mute_ctrl   = 1'b0;   // bit3: force output pins low
 reg input_mute_ctrl    = 1'b0;   // bit4: force I2S input data to zero
+reg [1:0] input_atten_ctrl = 2'd0; // bits6:5: pre-ASRC attenuation, 0..3 dB
+reg input_atten_toggle = 1'b0;   // flips on each write so sclk can capture bits 6:5 as a bus
+reg rz_ctrl            = 1'b0;   // bit7: return-to-zero output coding (diagnostic)
 always @(posedge mclk) begin
     if (rst) begin
         btn0_prev          <= 0;
@@ -206,6 +208,9 @@ always @(posedge mclk) begin
         bypass_interp_ctrl <= 1'b0;
         output_mute_ctrl   <= 1'b0;
         input_mute_ctrl    <= 1'b0;
+        input_atten_ctrl   <= 2'd0;
+        input_atten_toggle <= ~input_atten_toggle;
+        rz_ctrl            <= 1'b0;
     end else begin
         btn0_prev <= btn0_db;
         btn1_prev <= btn1_db;
@@ -227,6 +232,9 @@ always @(posedge mclk) begin
             bypass_interp_ctrl <= i2c_reg3_wdata[2];
             output_mute_ctrl   <= i2c_reg3_wdata[3];
             input_mute_ctrl    <= i2c_reg3_wdata[4];
+            input_atten_ctrl   <= i2c_reg3_wdata[6:5];
+            input_atten_toggle <= ~input_atten_toggle;
+            rz_ctrl            <= i2c_reg3_wdata[7];
         end
     end
 end
@@ -266,6 +274,13 @@ always @(posedge sclk) begin
     input_mute_sclk_r <= input_mute_sync;
 end
 wire input_mute_sclk = input_mute_sclk_r;
+
+reg rz_sync = 1'b0, rz_sclk_r = 1'b0;
+always @(posedge sclk) begin
+    rz_sync   <= rz_ctrl;
+    rz_sclk_r <= rz_sync;
+end
+wire rz_sclk = rz_sclk_r;
 
 // Debug pins.
 //   debug1 = stretched ASRC servo-adjust pulse.
@@ -571,10 +586,30 @@ wire signed [I2S_WORDLENGTH-1:0] i2s_left_for_asrc  =
 wire signed [I2S_WORDLENGTH-1:0] i2s_right_for_asrc =
     (((I2S_SILENCE_CLAMP != 0) && i2s_right_silent) || input_mute_sclk) ? {I2S_WORDLENGTH{1'b0}} : i2s_right;
 
-wire signed [I2S_WORDLENGTH-1:0] asrc_left_in =
+wire signed [I2S_WORDLENGTH-1:0] asrc_left_pre_atten =
     dds_asrc_mode ? dds_data : i2s_left_for_asrc;
-wire signed [I2S_WORDLENGTH-1:0] asrc_right_in =
+wire signed [I2S_WORDLENGTH-1:0] asrc_right_pre_atten =
     dds_asrc_mode ? dds_data : i2s_right_for_asrc;
+
+// CTRL bits 6:5 headroom attenuation ahead of the ASRC and halfband
+// interpolators, so inter-sample overshoot has room before the filter clamps.
+// Applies to I2S and the DDS-through-ASRC diagnostic; bypass/direct-DDS paths
+// do not pass through the filters and are not attenuated.
+wire signed [I2S_WORDLENGTH-1:0] asrc_left_in;
+wire signed [I2S_WORDLENGTH-1:0] asrc_right_in;
+input_attenuator #(
+    .WIDTH(I2S_WORDLENGTH)
+) input_atten_inst (
+    .clk                      (sclk),
+    .rst                      (prst),
+    .atten_async              (input_atten_ctrl),
+    .atten_update_toggle_async(input_atten_toggle),
+    .in_left                  (asrc_left_pre_atten),
+    .in_right                 (asrc_right_pre_atten),
+    .out_left                 (asrc_left_in),
+    .out_right                (asrc_right_in),
+    .atten                    ()
+);
 wire asrc_left_valid  = dds_asrc_mode ? test_valid : i2s_left_accept;
 wire asrc_right_valid = dds_asrc_mode ? test_valid : i2s_right_accept;
 
@@ -651,9 +686,11 @@ wire [31:0] dds_raw;
 wire        dds_valid;
 
 dds #(
-    .ACLK_HZ(SCLK_HZ_NOM)
+    .ACLK_HZ(SCLK_HZ_NOM),
+    .ACLK_HZ_48(24_576_000)
 ) test_signal (
     .aclk(sclk),
+    .family_48(family_sclk),
     .m_axis_data_tvalid(dds_valid),
     .m_axis_data_tdata(dds_raw)
 );
@@ -750,7 +787,9 @@ registers #(
     .bypass_interp_ctrl(bypass_interp_ctrl),
     .output_mute_ctrl (output_mute_ctrl),
     .input_mute_ctrl  (input_mute_ctrl),
-    .servo_error      (asrc_dbg_error),
+    .input_atten_ctrl (input_atten_ctrl),
+    .rz_ctrl          (rz_ctrl),
+    .servo_error       (asrc_dbg_error),
     .servo_step_adj   (asrc_dbg_step_adj),
     .servo_fifo_count (asrc_dbg_servo_fifo_count),
     .i2c_scl          (i2c_scl),
@@ -795,6 +834,8 @@ wire [31:0] dither2 = dither_en_sclk ? dither2_raw : 32'd0;
 // The DAC itself
 wire dac_raw_l;
 wire dac_raw_r;
+wire dac_load_l;
+wire dac_load_r;
 
 // DAC input/dvalid mux:
 //   MODE_I2S, bypass=0 : ASRC output
@@ -863,7 +904,8 @@ dac #(
     .dvalid(volume_dvalid_left),
     .dither1(dither1),
     .dither2(dither2),
-    .dout(dac_raw_l)
+    .dout(dac_raw_l),
+    .bit_load(dac_load_l)
 );
 
 
@@ -885,7 +927,8 @@ dac #(
     .dvalid(volume_dvalid_right),
     .dither1(dither1),
     .dither2(dither2),
-    .dout(dac_raw_r)
+    .dout(dac_raw_r),
+    .bit_load(dac_load_r)
 );
 
 // Output registers for DAC — these get packed into IOB flip-flops
@@ -899,6 +942,13 @@ dac #(
 (* IOB = "TRUE" *) reg dac_out_r_r       = 0;
 (* IOB = "TRUE" *) reg dac_out_rn_r      = 0;
 
+// Return-to-zero diagnostic coding (CTRL bit 7). The pads show each new
+// modulator bit one sclk after dac's bit_load edge, so with RATE_DIV=2 the
+// cycle where bit_load is high is the second half of the displayed bit; drive
+// both legs low then. Needs RATE_DIV >= 2 (RATE_DIV=1 has no spare cycle).
+wire rz_zero_l = rz_sclk && (MODULATOR_RATE_DIV >= 2) && dac_load_l;
+wire rz_zero_r = rz_sclk && (MODULATOR_RATE_DIV >= 2) && dac_load_r;
+
 always @(posedge sclk) begin
     if (prst || mode_sclk == MODE_OFF || audio_mute || output_mute_sclk) begin
         dac_out_l_r       <= 1'b0;
@@ -906,10 +956,10 @@ always @(posedge sclk) begin
         dac_out_r_r       <= 1'b0;
         dac_out_rn_r      <= 1'b0;
     end else begin
-        dac_out_l_r       <=  dac_raw_l;
-        dac_out_ln_r      <= ~dac_raw_l;
-        dac_out_r_r       <=  dac_raw_r;
-        dac_out_rn_r      <= ~dac_raw_r;
+        dac_out_l_r       <= ~rz_zero_l &  dac_raw_l;
+        dac_out_ln_r      <= ~rz_zero_l & ~dac_raw_l;
+        dac_out_r_r       <= ~rz_zero_r &  dac_raw_r;
+        dac_out_rn_r      <= ~rz_zero_r & ~dac_raw_r;
     end
 end
 

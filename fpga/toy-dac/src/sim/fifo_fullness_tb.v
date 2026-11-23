@@ -44,6 +44,8 @@ module fifo_fullness_tb;
         .bypass_interp_ctrl(1'b0),
         .output_mute_ctrl (1'b0),
         .input_mute_ctrl  (1'b0),
+        .input_atten_ctrl (2'b00),
+        .rz_ctrl          (1'b0),
         .i2c_scl          (i2c_scl),
         .i2c_sda          (i2c_sda),
         .i2c_reg3_wr      (i2c_reg3_wr),

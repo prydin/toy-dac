@@ -28,6 +28,7 @@ public:
     void tick(int sig1, int sig2);
     long getPosition();
     bool getNewPosition(long& newPosition);
+    // Sets the baseline without reporting a knob movement.
     void setPosition(long newPosition);
 
 private:

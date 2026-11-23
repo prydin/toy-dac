@@ -85,7 +85,10 @@ module dac #(
     input  wire                          dvalid,
     input  wire [31:0]                   dither1,
     input  wire [31:0]                   dither2,
-    output reg                           dout = 1'b0
+    output reg                           dout = 1'b0,
+    // High on the clk cycle whose rising edge loads the next dout bit, i.e.
+    // the last cycle of the current bit period as seen one register later.
+    output wire                          bit_load
 );
 
 // ── Sanity checks ──────────────────────────────────────────────────────
@@ -256,6 +259,8 @@ generate
     end
 endgenerate
 
+assign bit_load = mod_en;
+
 // ── State register & output ────────────────────────────────────────────
 always @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -282,4 +287,3 @@ end
 endmodule
 
 `default_nettype wire
-

@@ -1,173 +1,159 @@
 `timescale 1ns / 1ps
 `default_nettype none
 
-// dac_idle_tone_tb
-// ────────────────
-// Focused idle-tone hunt. Drives a small DC value into dac.v alone
-// (no ASRC, no I2S, no analog) and dumps the raw 1-bit modulator
-// output to a binary file. Repeat for several DC levels and run
-// scripts/analyze_idle_tones.py over the dumps to look for discrete
-// spurs in the audio band.
-//
-// Idle tones in a 2nd-order ΔΣ modulator with small/rational DC
-// inputs are well documented: the loop locks into a short limit
-// cycle whose period puts a discrete tone in the audio band. They
-// are particularly visible at:
-//   din = 0
-//   din = ±FS / N   for small integer N
-// and are sensitive to the dither amplitude / placement (which is
-// why we want to test this in sim with an idealised noise source —
-// no analog confounders).
-//
-// File format
-// ───────────
-// Each output file is the raw bitstream: one byte per output cycle
-// (0x00 or 0x01). We dump SAMPLES_PER_RUN cycles after a settling
-// window. At 108 MHz mclk, 4 M samples = ~37 ms = plenty for 20 Hz
-// FFT bin resolution after offline LP-filter and decimation.
-//
-// Run
-// ───
-//   xvlog ../../src/rtl/dac.v dac_idle_tone_tb.v
-//   xelab -debug typical dac_idle_tone_tb -s idle_tone_sim
-//   xsim idle_tone_sim -R
-// Output files (in the working dir):
-//   idle_din_+0000000.bin
-//   idle_din_+0000001.bin
-//   idle_din_+0000010.bin
-//   ...
+// Hardware-matched dither sweep. Each dump contains one byte (0/1) per
+// modulator update, NOT per fabric clock. See README for analysis commands.
+module dac_idle_tone_tb #(
+    parameter integer SAMPLES_PER_RUN = 4_194_304,
+    parameter integer SETTLE_CYCLES = 100_000,
+    parameter integer SCLK_HZ = 24_576_000,
+    parameter integer RATE_DIV = 2,
+    parameter integer MAX_VARIANT = 2
+);
+    `include "dsm_coeffs.vh"
 
-module dac_idle_tone_tb;
-
-    localparam integer WORDLENGTH = 32;
-    localparam integer ORDER      = 2;
-
-    // 4 M cycles ≈ 37 ms at 108 MHz; tweak down for quicker turns.
-    localparam integer SAMPLES_PER_RUN = 4_000_000;
-    localparam integer SETTLE_CYCLES   = 100_000;
-
-    // 108 MHz mclk
-    localparam real T_CLK_NS = 9.259259;
+    localparam real T_CLK_NS = 1.0e9 / SCLK_HZ;
     reg clk = 1'b0;
-    always #(T_CLK_NS/2.0) clk = ~clk;
-
+    always #(T_CLK_NS / 2.0) clk = ~clk;
     reg rst = 1'b1;
-    reg signed [WORDLENGTH-1:0] din    = 0;
-    reg                          dvalid = 1'b1;
+    reg signed [31:0] din = 0;
+    wire [31:0] random1, random2;
+    integer dc_level = 0;
+    integer sine_mode = 0;
+    integer sample_index = 0;
+    integer done_count = 0;
+    integer failed_count = 0;
+    string label_name;
 
-    // Two independent xorshift PRNGs for TPDF dither.
-    reg [31:0] dither1 = 32'hCAFEBABE;
-    reg [31:0] dither2 = 32'hDEADBEEF;
-    reg [31:0] x1, x2;
-    always @(posedge clk) begin
-        x1       = dither1 ^ (dither1 << 13);
-        x1       = x1      ^ (x1      >> 17);
-        dither1 <= x1      ^ (x1      << 5);
-        x2       = dither2 ^ (dither2 << 17);
-        x2       = x2      ^ (x2      >> 7);
-        dither2 <= x2      ^ (x2      << 11);
-    end
+    random #(
+        .SEED1(64'hcafebabe01234567),
+        .SEED2(64'hdeadbeef89abcdef)
+    ) rng_left (.clk(clk), .rst(rst), .dout(random1));
+    random #(
+        .SEED1(64'h0f1e2d3c4b5a6978),
+        .SEED2(64'h87654321fedcba98)
+    ) rng_right (.clk(clk), .rst(rst), .dout(random2));
 
-    wire dout;
-
-    dac #(
-        .WORDLENGTH(WORDLENGTH),
-        .ORDER     (ORDER)
-    ) dut (
-        .clk    (clk),
-        .rst    (rst),
-        .din    (din),
-        .dvalid (dvalid),
-        .dither1(dither1),
-        .dither2(dither2),
-        .dout   (dout)
-    );
-
-    // ── Dump machinery ────────────────────────────────────────────
-    integer fd;
-    integer dump_active = 0;
-    integer dumped_cnt  = 0;
-    reg [7:0] byte_buf;
-
-    always @(posedge clk) begin
-        if (dump_active && !rst) begin
-            byte_buf = {7'd0, dout};
-            $fwrite(fd, "%c", byte_buf);
-            dumped_cnt <= dumped_cnt + 1;
+    // Use the same seeds, reset phase and PRNG cadence as root.v.
+    // Update the optional stimulus on a falling edge to avoid DUT races.
+    always @(negedge clk) begin
+        if (!rst) begin
+            sample_index = sample_index + 1;
+            if (sine_mode)
+                din = $rtoi(0.9 * 2147483647.0 *
+                    $sin(6.283185307179586 * 1000.0 * sample_index / SCLK_HZ));
+            else
+                din = dc_level;
         end
     end
-
-    // ── Test sequence: sweep small DC values ──────────────────────
-    // Values are in raw 32-bit signed counts (FS = 2^31 = 2_147_483_648).
-    // We deliberately include 0 (the worst case for limit cycles), a few
-    // small powers of two, and a few "rational FS/N" values that are
-    // historically prone to idle tones.
-    integer test_idx;
-    integer total_tests;
-    reg signed [31:0] test_levels [0:15];
-    reg [255:0]       test_names  [0:15];   // text label per file
-
-    task run_one(input integer idx);
-        reg [255:0] fname;
-        begin
-            din    <= test_levels[idx];
-            dvalid <= 1'b1;
-            // settle
-            dumped_cnt = 0;
-            #(SETTLE_CYCLES * T_CLK_NS);
-            // open file
-            $sformat(fname, "idle_%0s.bin", test_names[idx]);
-            fd = $fopen(fname, "wb");
-            if (fd == 0) begin
-                $display("ERROR: could not open %0s", fname);
-                $finish;
-            end
-            $display("[%0d/%0d] din=%0d  ->  %0s",
-                     idx + 1, total_tests, test_levels[idx], fname);
-            dump_active = 1;
-            // dump SAMPLES_PER_RUN cycles
-            wait (dumped_cnt >= SAMPLES_PER_RUN);
-            dump_active = 0;
-            $fclose(fd);
-        end
-    endtask
 
     initial begin
-        // build the table
-        test_levels[ 0] =  32'sd0;          test_names[ 0] = "din_zero";
-        test_levels[ 1] =  32'sd1;          test_names[ 1] = "din_plus1lsb";
-        test_levels[ 2] = -32'sd1;          test_names[ 2] = "din_minus1lsb";
-        test_levels[ 3] =  32'sh00010000;   test_names[ 3] = "din_plus_2pow16";
-        test_levels[ 4] =  32'sh00100000;   test_names[ 4] = "din_plus_2pow20";
-        test_levels[ 5] =  32'sh01000000;   test_names[ 5] = "din_plus_2pow24";
-        // FS/1000  (current MODE_DC value in HW)
-        test_levels[ 6] =  32'sh7FFFFFFF / 32'sd1000;  test_names[ 6] = "din_plus_FS_div1000";
-        // FS/512  - a "round" rational bound to lock
-        test_levels[ 7] =  32'sh7FFFFFFF / 32'sd512;   test_names[ 7] = "din_plus_FS_div512";
-        // FS/3   - classic idle-tone trap
-        test_levels[ 8] =  32'sh7FFFFFFF / 32'sd3;     test_names[ 8] = "din_plus_FS_div3";
-        // FS/100
-        test_levels[ 9] =  32'sh7FFFFFFF / 32'sd100;   test_names[ 9] = "din_plus_FS_div100";
-        // negative versions of the more interesting ones
-        test_levels[10] = -32'sh00100000;              test_names[10] = "din_minus_2pow20";
-        test_levels[11] = -32'sh7FFFFFFF / 32'sd1000;  test_names[11] = "din_minus_FS_div1000";
-
-        total_tests = 12;
-
-        $display("dac_idle_tone_tb starting (ORDER=%0d, %0d tests, %0d samples each)",
-                 ORDER, total_tests, SAMPLES_PER_RUN);
-
-        // global reset
-        #200 rst = 1'b0;
-        #200;
-
-        for (test_idx = 0; test_idx < total_tests; test_idx = test_idx + 1)
-            run_one(test_idx);
-
-        $display("dac_idle_tone_tb done");
+        if (SAMPLES_PER_RUN < 1 || SETTLE_CYCLES < 1 || RATE_DIV < 1 ||
+            MAX_VARIANT < 0 || MAX_VARIANT > 2)
+            $fatal(1, "Invalid run length or divider");
+        if (!$value$plusargs("dc=%d", dc_level)) dc_level = 0;
+        if (!$value$plusargs("sine=%d", sine_mode)) sine_mode = 0;
+        if (!$value$plusargs("label=%s", label_name)) label_name = "zero";
+        $display("ORDER=%0d SCLK=%0d RATE_DIV=%0d dump_rate=%f Hz",
+                 DSM_ORDER, SCLK_HZ, RATE_DIV, 1.0 * SCLK_HZ / RATE_DIV);
+        repeat (8) @(negedge clk);
+        rst = 1'b0;
+        wait (done_count == MAX_VARIANT + 1);
+        if (failed_count != 0)
+            $fatal(1, "%0d dither settings overflowed; their dumps are empty", failed_count);
+        $display("PASS: all dither settings completed without state overflow");
         $finish;
     end
 
+    genvar variant;
+    generate for (variant = 0; variant <= MAX_VARIANT; variant = variant + 1) begin : sweep
+        // Dither experiments stay in the bench, not in production dac.v.
+        // 0=off, 1=half, 2=baseline.
+        wire [31:0] noise1 = (variant == 0) ? 32'd0 :
+                            (variant == 1) ? {random1[31], random1[31:1]} : random1;
+        wire [31:0] noise2 = (variant == 0) ? 32'd0 :
+                            (variant == 1) ? {random2[31], random2[31:1]} : random2;
+        wire dout;
+        dac #(
+            .ORDER(DSM_ORDER),
+            .COEFF_W(DSM_COEFF_W),
+            .COEFF_FRAC(DSM_COEFF_FRAC),
+            .N_G(DSM_N_G),
+            .RATE_DIV(RATE_DIV),
+            .DSM_A(DSM_A),
+            .DSM_C(DSM_C),
+            .DSM_B1(DSM_B[0]),
+            .DSM_G(DSM_G)
+        ) dut (
+            .clk(clk), .rst(rst), .din(din), .dvalid(1'b1),
+            .dither1(noise1),
+            .dither2(noise2),
+            .dout(dout)
+        );
+
+        integer fd, count = 0, stage;
+        bit failed = 0;
+        longint signed expected, state_limit;
+        real peak_state = 0.0, magnitude;
+        string filename;
+        initial begin
+            wait (!rst);
+            filename = $sformatf("%s_%s_v%0d.bin",
+                                sine_mode ? "sine" : "idle", label_name, variant);
+            fd = $fopen(filename, "wb");
+            if (fd == 0) $fatal(1, "Cannot open %s", filename);
+            state_limit = 64'sd1 <<< (dut.STATE_W - 1);
+            begin : capture
+            while (count < SETTLE_CYCLES + SAMPLES_PER_RUN) begin
+                @(posedge clk);
+                if (!rst && dut.mod_en) begin
+                    if (variant == 2 &&
+                        (dut.dither_a !== $signed({{2{dut.dither1_held[31]}}, dut.dither1_held[31:2]}) ||
+                         dut.dither_b !== $signed({{2{dut.dither2_held[31]}}, dut.dither2_held[31:2]})))
+                        $fatal(1, "Default dither differs from legacy arithmetic");
+                    for (stage = 0; stage < DSM_ORDER; stage = stage + 1) begin
+                        expected = $signed(dut.sigma[stage]);
+                        if (stage == 0)
+                            expected = expected + $signed(dut.mul_q(dut.din_q, DSM_B[0]));
+                        else
+                            expected = expected + $signed(dut.mul_q(dut.sigma[stage-1], DSM_C[stage-1]));
+                        expected = expected - $signed(dut.mul_q(dut.v_full, DSM_A[stage]));
+                        for (integer pair_idx = 0; pair_idx < DSM_N_G; pair_idx = pair_idx + 1)
+                            if (stage == DSM_ORDER - 2 - 2 * pair_idx)
+                                expected = expected - $signed(dut.mul_q(
+                                    dut.sigma[stage+1], DSM_G[pair_idx]));
+                        if (expected >= state_limit || expected < -state_limit) begin
+                            $display("FAIL: state overflow: variant=%0d stage=%0d sample=%0d",
+                                     variant, stage, count);
+                            failed = 1;
+                            disable capture;
+                        end
+                        magnitude = expected;
+                        if (magnitude < 0.0) magnitude = -magnitude;
+                        if (magnitude > peak_state) peak_state = magnitude;
+                    end
+                    #1;
+                    if ($isunknown(dout)) $fatal(1, "Unknown output: variant=%0d", variant);
+                    if (count >= SETTLE_CYCLES)
+                        $fwrite(fd, "%c", {7'b0, dout});
+                    count = count + 1;
+                end
+            end
+            end
+            $fclose(fd);
+            if (failed) begin
+                // Invalidate partial captures so analysis cannot mistake them
+                // for a valid stable-loop spectrum.
+                fd = $fopen(filename, "wb");
+                if (fd == 0) $fatal(1, "Cannot invalidate %s", filename);
+                $fclose(fd);
+                failed_count = failed_count + 1;
+            end else
+                $display("%s: samples=%0d peak_state=%f FS",
+                         filename, SAMPLES_PER_RUN, peak_state / 2147483648.0);
+            done_count = done_count + 1;
+        end
+    end endgenerate
 endmodule
 
 `default_nettype wire

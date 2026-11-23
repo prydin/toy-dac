@@ -39,7 +39,12 @@
 //   Bit 2: bypass interpolation control (stored, currently unused by datapath)
 //   Bit 3: output mute control (forces DAC output pins low)
 //   Bit 4: input mute control (forces I2S input samples to zero before ASRC)
-//   Bits 7:5: reserved = 0
+//   Bits 6:5: input attenuation before the ASRC/interpolation filters,
+//             0 = 0 dB (default), 1 = -1 dB, 2 = -2 dB, 3 = -3 dB. Provides
+//             headroom for inter-sample overshoot; not compensated later.
+//   Bit 7: return-to-zero output coding (diagnostic, default 0 = NRZ). Each
+//          modulator bit drives P=bit/N=~bit for one sclk, then both legs low
+//          for one sclk, so every bit has exactly two edges. Output is 6 dB lower.
 //   The register is read back as the current control state and written via the
 //   I2C slave's reg3_wdata/reg3_wr pulse into the housekeeping logic in root.v.
 //
@@ -83,6 +88,8 @@ module registers #(
     input  wire        bypass_interp_ctrl,
     input  wire        output_mute_ctrl,
     input  wire        input_mute_ctrl,
+    input  wire [1:0]  input_atten_ctrl,
+    input  wire        rz_ctrl,
     input  wire signed [15:0] servo_error,
     input  wire signed [31:0] servo_step_adj,
     input  wire        [15:0] servo_fifo_count,
@@ -154,7 +161,7 @@ module registers #(
     end
     wire [7:0] i2c_reg2_status = {6'b0, underrun_sync[1], overrun_sync[1]};
 
-    wire [7:0] i2c_reg3_rdata = {3'b000, input_mute_ctrl, output_mute_ctrl,
+    wire [7:0] i2c_reg3_rdata = {rz_ctrl, input_atten_ctrl, input_mute_ctrl, output_mute_ctrl,
                                  bypass_interp_ctrl, (mode == 2'd1), dither_en};
     wire [7:0] i2c_reg4_servo_error_lo = servo_error[7:0];
     wire [7:0] i2c_reg5_servo_error_hi = servo_error[15:8];

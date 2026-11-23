@@ -17,6 +17,10 @@ constexpr uint8_t kVolumeKnobPinA = 1;
 constexpr uint8_t kVolumeKnobPinB = 4;
 constexpr uint8_t kDitherButtonPin = 3;
 
+constexpr uint8_t kMinVolume = 0;
+constexpr uint8_t kMaxVolume = 255;
+constexpr uint8_t kDefaultVolume = 128;
+
 // DAC Control bits and registers
 constexpr uint8_t kDACRateRegister = 0;
 constexpr uint8_t kDACFifoRegister = 1;
@@ -37,6 +41,9 @@ constexpr uint8_t kDACControlTestTone = 1;
 constexpr uint8_t kDACControlInhibitInterpolation = 2;
 constexpr uint8_t kDACControlOutputMute = 3;
 constexpr uint8_t kDACControlInputMute = 4;
+constexpr uint8_t kDACControlAttenuation = 5;
+constexpr uint8_t kDACControlAttenuationMask = 0x03 << kDACControlAttenuation;
+constexpr uint8_t kDACControlNRZ = 7;
 
 // Timeout before settings changes are applied to EEPROM
 constexpr time_t kSettingsChangeTimeout = 1000; // in milliseconds
@@ -85,19 +92,6 @@ void printVolume(const float volume)
     lcd.print(String(-volume, 0) + "dB  ");
 }
 
-
-// Quick update of user control settings to be used when quickly reflecting changes on the LCD
-// without having to query the DAC over I2C.
-void printUserSettings(const UserSettings &settings)
-{
-    lcd.setCursor(0, 0);
-    lcd.print("Dit: " + String(settings.ditherEnabled ? "On " : "Off"));
-    lcd.setCursor(10, 0);
-    lcd.print("FIR: " + String(settings.inhibitInterpolation ? "Off" : "On "));
-    lcd.setCursor(0, 1);
-    printVolume(settings.volume);
-}
-
 void printDither(const bool ditherEnabled)
 {
     lcd.setCursor(0, 0);
@@ -110,34 +104,23 @@ void printInhibitInterpolation(const bool inhibitInterpolation)
     lcd.print("FIR: " + String(inhibitInterpolation ? "Off" : "On "));
 }
 
+// Quick update of user control settings to be used when quickly reflecting changes on the LCD
+// without having to query the DAC over I2C.
+void printUserSettings(const UserSettings &settings)
+{
+    printDither(settings.ditherEnabled);
+    printInhibitInterpolation(settings.inhibitInterpolation);
+    printVolume(settings.volume);
+}
+
 // Used for the actual status of the DAC. To be called once per second
 void printDACStatus(const DACStatus &status)
 {
     printUserSettings(userSettings);
-    /*
-    lcd.setCursor(0, 0);
-    lcd.print("Dit: " + String(status.ditherEnabled ? "On " : "Off"));
-    lcd.setCursor(10, 0);
-    lcd.print("FIR: " + String(status.inhibitInterpolation ? "Off" : "On "));
-    */
     lcd.setCursor(0, 1); 
     lcd.print((status.rateLocked ? String(status.fs, 1) : "--.-") + "kHz");
     lcd.setCursor(10, 1);
     lcd.print("FIFO: " + String(status.fifoFullness) + "% ");
-    /*
-    lcd.setCursor(7, 3);
-    lcd.print(String(status.volume, 0) + "dB  ");
-    lcd.setCursor(0, 2);
-    char bar[21];
-    int8_t barLength = (80 + status.volume) / 4;
-    if (barLength < 0) barLength = 0;
-    if (barLength > 20) barLength = 20;
-    for (int i = 0; i < 20; i++) {
-        bar[i] = i < barLength ? (char) 255 : ' ';
-    }
-    bar[20] = '\0';
-    lcd.print(bar);
-    */
 }
 
 bool readDACRegister(uint8_t reg, uint8_t &value)
@@ -266,6 +249,65 @@ void setOutputMute(bool enable)
     // printOutputMute(enable);
 }
 
+void processSerialCommand()
+{
+    if (Serial.available() == 0) {
+        return;
+    }
+
+    const int command = Serial.read();
+    if (command == '\r' || command == '\n' || command == ' ' || command == '\t') {
+        return;
+    }
+    if (command != 'n' && command != 'a' && command != 'd') {
+        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither.");
+        return;
+    }
+
+    uint8_t controlValue;
+    if (!readDACRegister(kDACControlRegister, controlValue)) {
+        Serial.println("Serial command failed: could not read DAC control register.");
+        return;
+    }
+
+    switch (command) {
+    case 'n':
+        controlValue ^= 1 << kDACControlNRZ;
+        break;
+    case 'a': {
+        const uint8_t attenuation = ((controlValue >> kDACControlAttenuation) + 1) & 0x03;
+        controlValue = (controlValue & ~kDACControlAttenuationMask) |
+                       (attenuation << kDACControlAttenuation);
+        break;
+    }
+    case 'd':
+        controlValue ^= 1 << kDACControlDither;
+        break;
+    }
+
+    if (!writeDACRegister(kDACControlRegister, controlValue)) {
+        Serial.println("Serial command failed: could not write DAC control register.");
+        return;
+    }
+
+    switch (command) {
+    case 'n':
+        Serial.println((controlValue & (1 << kDACControlNRZ)) ? "NRZ: on" : "NRZ: off");
+        break;
+    case 'a':
+        Serial.printf("Attenuation: %u dB\n",
+                      static_cast<unsigned int>((controlValue & kDACControlAttenuationMask) >>
+                                                kDACControlAttenuation));
+        break;
+    case 'd':
+        userSettings.ditherEnabled = (controlValue & (1 << kDACControlDither)) != 0;
+        printDither(userSettings.ditherEnabled);
+        settingsDirty = true;
+        Serial.println(userSettings.ditherEnabled ? "Dither: on" : "Dither: off");
+        break;
+    }
+}
+
 void setup()
 {
     Serial.begin(9600);
@@ -322,7 +364,10 @@ void setup()
     if(result != sizeof(userSettings)) {
         // Set default values if not successfully read from EEPROM
         userSettings.ditherEnabled = false; // Default value for dither
-        userSettings.volume = 128; // Default value for volume
+        userSettings.volume = kDefaultVolume;
+    } else if (!(userSettings.volume >= kMinVolume && userSettings.volume <= kMaxVolume)) {
+        Serial.println("Invalid EEPROM volume; using default");
+        userSettings.volume = kDefaultVolume;
     }
     // Make pin 3 an input with an internal pull-up resistor
     pinMode(4, INPUT_PULLUP);
@@ -335,12 +380,16 @@ void setup()
         settingsDirty = true;
     });
 
-    volumeKnob.setMaxPosition(255);
-    volumeKnob.setMinPosition(0);
+    const auto restoredVolume = static_cast<uint8_t>(userSettings.volume);
+    userSettings.volume = restoredVolume;
+    volumeKnob.setMaxPosition(kMaxVolume);
+    volumeKnob.setMinPosition(kMinVolume);
+    volumeKnob.setPosition(restoredVolume);
 
     setDither(userSettings.ditherEnabled);
-    setVolume(userSettings.volume);
+    setVolume(restoredVolume);
     setOutputMute(false);
+    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0-3 dB), d: toggle dither.");
 }
 
 void loop()
@@ -354,6 +403,7 @@ void loop()
     // Tick the controls
     ditherButton.tick();
     volumeKnob.tick();
+    processSerialCommand();
 
     if (volumeKnob.getNewPosition(volume)) {
         settingsDirty = true;

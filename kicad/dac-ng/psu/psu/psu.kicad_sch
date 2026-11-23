@@ -1101,6 +1101,172 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Diode:SB140"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "D"
+				(at 0 2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "SB140"
+				(at 0 -2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+				(at 0 -4.445 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "http://www.diodes.com/_files/datasheets/ds23022.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "40V 1A Schottky Barrier Rectifier Diode, DO-41"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "diode Schottky"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "D*DO?41*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "SB140_0_1"
+				(polyline
+					(pts
+						(xy -1.905 0.635) (xy -1.905 1.27) (xy -1.27 1.27) (xy -1.27 -1.27) (xy -0.635 -1.27) (xy -0.635 -0.635)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 0) (xy -1.27 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "SB140_1_1"
+				(pin passive line
+					(at -3.81 0 0)
+					(length 2.54)
+					(name "K"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 3.81 0 180)
+					(length 2.54)
+					(name "A"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Mechanical:MountingHole"
 			(pin_names
 				(offset 1.016)
@@ -1764,7 +1930,7 @@
 		(uuid "0b31b588-e498-4070-b51c-8eb372b80680")
 	)
 	(junction
-		(at 97.79 88.9)
+		(at 104.14 88.9)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "139785e0-9eee-47fa-b936-158d25ddc46e")
@@ -1812,6 +1978,12 @@
 		(uuid "25064307-94ba-483d-afcc-198c07e90f6e")
 	)
 	(junction
+		(at 95.25 66.04)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "2c0cdb03-04e2-4f38-b00d-e6f391f0f506")
+	)
+	(junction
 		(at 74.93 66.04)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -1834,6 +2006,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "53602e2d-6d90-4e12-bab2-d9d1cdc08323")
+	)
+	(junction
+		(at 113.03 71.12)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "5a30ac2d-1671-4a0b-876b-a6913fa30a65")
 	)
 	(junction
 		(at 86.36 35.56)
@@ -1866,10 +2044,28 @@
 		(uuid "69fc8088-c942-460a-aff0-76db8bc846f3")
 	)
 	(junction
+		(at 95.25 111.76)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "89ef093c-73d3-4c80-9811-dadc5bde5a0d")
+	)
+	(junction
 		(at 86.36 100.33)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "8a41f2a7-2c91-4a0c-8537-4967183eaa78")
+	)
+	(junction
+		(at 115.57 66.04)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "93c5754b-2921-4faf-815e-c9607209e6c0")
+	)
+	(junction
+		(at 95.25 88.9)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "9aa1d7d5-61a8-4516-87ff-e904c62d313c")
 	)
 	(junction
 		(at 130.81 48.26)
@@ -1949,6 +2145,12 @@
 		(color 0 0 0 0)
 		(uuid "ee63bf04-659e-4ef5-99d2-a39f771f04bd")
 	)
+	(junction
+		(at 114.3 68.58)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "fb474379-e2c7-480d-8077-e4448d3bd9bd")
+	)
 	(wire
 		(pts
 			(xy 106.68 48.26) (xy 130.81 48.26)
@@ -1988,16 +2190,6 @@
 			(type default)
 		)
 		(uuid "07074e15-d3f1-4f57-90ef-4f94fce86484")
-	)
-	(wire
-		(pts
-			(xy 95.25 66.04) (xy 95.25 63.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0d5cb55d-39ac-4433-aafa-e668fc08444f")
 	)
 	(wire
 		(pts
@@ -2041,6 +2233,16 @@
 	)
 	(wire
 		(pts
+			(xy 115.57 74.93) (xy 116.84 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1903f607-9c25-45ab-a9f2-787139c04702")
+	)
+	(wire
+		(pts
 			(xy 33.02 90.17) (xy 33.02 111.76)
 		)
 		(stroke
@@ -2068,6 +2270,16 @@
 			(type default)
 		)
 		(uuid "1cf3e507-3d0d-4d12-9ac5-c7639e52cc5c")
+	)
+	(wire
+		(pts
+			(xy 95.25 81.28) (xy 95.25 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1e06696c-9a05-488a-9aea-1d1473ce5aa6")
 	)
 	(wire
 		(pts
@@ -2111,6 +2323,16 @@
 	)
 	(wire
 		(pts
+			(xy 115.57 66.04) (xy 115.57 74.93)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2b85ea90-eeea-4c40-84e4-9be4b4bcd7c9")
+	)
+	(wire
+		(pts
 			(xy 74.93 76.2) (xy 74.93 88.9)
 		)
 		(stroke
@@ -2118,6 +2340,36 @@
 			(type default)
 		)
 		(uuid "2b936faa-4985-44cc-999d-0a154c6dfe1c")
+	)
+	(wire
+		(pts
+			(xy 116.84 80.01) (xy 113.03 80.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2de3c2f6-6255-46af-b040-a978e6d2e952")
+	)
+	(wire
+		(pts
+			(xy 95.25 88.9) (xy 95.25 96.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "30025714-89ef-4b8e-b937-3040d5e40395")
+	)
+	(wire
+		(pts
+			(xy 114.3 68.58) (xy 104.14 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "32937b81-ddc1-49d2-ada1-7e183be12325")
 	)
 	(wire
 		(pts
@@ -2241,7 +2493,7 @@
 	)
 	(wire
 		(pts
-			(xy 86.36 88.9) (xy 97.79 88.9)
+			(xy 86.36 88.9) (xy 95.25 88.9)
 		)
 		(stroke
 			(width 0)
@@ -2271,6 +2523,26 @@
 	)
 	(wire
 		(pts
+			(xy 95.25 66.04) (xy 95.25 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4e42ca0e-f19f-43d5-8d04-5b10cafb14b6")
+	)
+	(wire
+		(pts
+			(xy 95.25 104.14) (xy 95.25 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4fce0ec6-292e-4e98-83e0-f57b756bbb1c")
+	)
+	(wire
+		(pts
 			(xy 74.93 88.9) (xy 74.93 102.87)
 		)
 		(stroke
@@ -2288,6 +2560,26 @@
 			(type default)
 		)
 		(uuid "52275516-8fc7-46dc-b7cf-898987dbaa61")
+	)
+	(wire
+		(pts
+			(xy 95.25 111.76) (xy 110.49 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "54ac3d07-7512-41ff-a660-76e9aa29dd82")
+	)
+	(wire
+		(pts
+			(xy 95.25 66.04) (xy 115.57 66.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "54ae4921-3a22-492a-9b70-29699ddce35c")
 	)
 	(wire
 		(pts
@@ -2391,6 +2683,16 @@
 	)
 	(wire
 		(pts
+			(xy 115.57 66.04) (xy 116.84 66.04)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6d33da49-db90-4a19-bff3-da872be3fd62")
+	)
+	(wire
+		(pts
 			(xy 39.37 90.17) (xy 39.37 87.63)
 		)
 		(stroke
@@ -2441,17 +2743,7 @@
 	)
 	(wire
 		(pts
-			(xy 95.25 63.5) (xy 105.41 63.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8b178a30-aa18-443d-8626-5297e22dfe18")
-	)
-	(wire
-		(pts
-			(xy 97.79 88.9) (xy 97.79 90.17)
+			(xy 104.14 88.9) (xy 104.14 90.17)
 		)
 		(stroke
 			(width 0)
@@ -2461,7 +2753,7 @@
 	)
 	(wire
 		(pts
-			(xy 105.41 66.04) (xy 97.79 66.04)
+			(xy 116.84 68.58) (xy 114.3 68.58)
 		)
 		(stroke
 			(width 0)
@@ -2491,7 +2783,7 @@
 	)
 	(wire
 		(pts
-			(xy 97.79 66.04) (xy 97.79 88.9)
+			(xy 104.14 68.58) (xy 104.14 88.9)
 		)
 		(stroke
 			(width 0)
@@ -2548,6 +2840,16 @@
 			(type default)
 		)
 		(uuid "9c24c9e6-0ed4-4fdf-88d3-7db761efea05")
+	)
+	(wire
+		(pts
+			(xy 116.84 77.47) (xy 114.3 77.47)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9fe438cc-3da4-48dd-a481-c0098b8f6315")
 	)
 	(wire
 		(pts
@@ -2681,7 +2983,7 @@
 	)
 	(wire
 		(pts
-			(xy 105.41 68.58) (xy 104.14 68.58)
+			(xy 116.84 71.12) (xy 113.03 71.12)
 		)
 		(stroke
 			(width 0)
@@ -2851,7 +3153,37 @@
 	)
 	(wire
 		(pts
-			(xy 104.14 68.58) (xy 104.14 111.76)
+			(xy 113.03 71.12) (xy 113.03 80.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e08f208d-fdc6-4d88-8b25-618ced93d3a4")
+	)
+	(wire
+		(pts
+			(xy 113.03 71.12) (xy 110.49 71.12)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e4b83fcc-489e-4c09-81b8-dd5446baef43")
+	)
+	(wire
+		(pts
+			(xy 95.25 88.9) (xy 104.14 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e67e20b4-b7c4-41a4-ba06-53fabe7d5722")
+	)
+	(wire
+		(pts
+			(xy 110.49 71.12) (xy 110.49 111.76)
 		)
 		(stroke
 			(width 0)
@@ -2931,7 +3263,17 @@
 	)
 	(wire
 		(pts
-			(xy 86.36 111.76) (xy 104.14 111.76)
+			(xy 114.3 68.58) (xy 114.3 77.47)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f98ce657-e3c3-4071-a0d7-72c8f84dbaa8")
+	)
+	(wire
+		(pts
+			(xy 86.36 111.76) (xy 95.25 111.76)
 		)
 		(stroke
 			(width 0)
@@ -3280,7 +3622,6 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "0f49be56-cdc9-448a-985f-b1e904fec033")
 		(property "Reference" "#PWR04"
 			(at 130.81 64.77 0)
@@ -3294,7 +3635,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 130.81 63.5 0)
+			(at 131.064 62.738 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3425,6 +3766,88 @@
 			(project "psu"
 				(path "/85ad0d9c-64ef-4f17-9569-8ea2af2b59db"
 					(reference "C5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Diode:SB140")
+		(at 95.25 77.47 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "144aa976-a96b-44af-80be-d267f8d05b02")
+		(property "Reference" "D1"
+			(at 97.79 75.8824 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "SB140"
+			(at 97.79 78.4224 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+			(at 90.805 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.diodes.com/_files/datasheets/ds23022.pdf"
+			(at 95.25 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "40V 1A Schottky Barrier Rectifier Diode, DO-41"
+			(at 95.25 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "4db24377-3bce-4ce1-8d7e-3cdea428a6c9")
+		)
+		(pin "2"
+			(uuid "4cf2db5d-c625-4edb-b12f-32902fe0543a")
+		)
+		(instances
+			(project "psu"
+				(path "/85ad0d9c-64ef-4f17-9569-8ea2af2b59db"
+					(reference "D1")
 					(unit 1)
 				)
 			)
@@ -3990,6 +4413,88 @@
 			(project "psu"
 				(path "/85ad0d9c-64ef-4f17-9569-8ea2af2b59db"
 					(reference "C9")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Diode:SB140")
+		(at 95.25 100.33 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "3f8dcaea-97e7-4316-925f-c4b63c7a2c5b")
+		(property "Reference" "D2"
+			(at 97.79 98.7424 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "SB140"
+			(at 97.79 101.2824 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+			(at 90.805 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.diodes.com/_files/datasheets/ds23022.pdf"
+			(at 95.25 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "40V 1A Schottky Barrier Rectifier Diode, DO-41"
+			(at 95.25 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "d2205e11-bd3f-457d-8df0-2c9e5f6e5e0b")
+		)
+		(pin "2"
+			(uuid "72808905-ce94-443a-9f76-82e47ae9b1c1")
+		)
+		(instances
+			(project "psu"
+				(path "/85ad0d9c-64ef-4f17-9569-8ea2af2b59db"
+					(reference "D2")
 					(unit 1)
 				)
 			)
@@ -5109,6 +5614,91 @@
 		)
 	)
 	(symbol
+		(lib_id "Connector_Generic:Conn_01x03")
+		(at 121.92 77.47 0)
+		(mirror x)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "98371bde-6e3f-4b8d-ae57-145bdb8b58ff")
+		(property "Reference" "J3"
+			(at 124.46 78.7401 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "+-15V"
+			(at 124.46 76.2001 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical"
+			(at 121.92 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 121.92 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 121.92 77.47 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0050180e-f54e-4984-b427-4ff1e5638845")
+		)
+		(pin "2"
+			(uuid "eb184688-d81a-4d13-8023-7e6e5d2dbd72")
+		)
+		(pin "3"
+			(uuid "08e966fe-b1fc-4bea-9a4d-a166d9cd9980")
+		)
+		(instances
+			(project "psu"
+				(path "/85ad0d9c-64ef-4f17-9569-8ea2af2b59db"
+					(reference "J3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Connector_Generic:Conn_01x02")
 		(at 144.78 38.1 0)
 		(mirror x)
@@ -5678,7 +6268,7 @@
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x03")
-		(at 110.49 66.04 0)
+		(at 121.92 68.58 0)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -5689,7 +6279,7 @@
 		(dnp no)
 		(uuid "cc9aa568-ce34-4f12-ae46-c5f9d1bf627f")
 		(property "Reference" "J1"
-			(at 113.03 67.3101 0)
+			(at 124.46 69.8501 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5700,7 +6290,7 @@
 			)
 		)
 		(property "Value" "+-15V"
-			(at 113.03 64.7701 0)
+			(at 124.46 67.3101 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -5711,7 +6301,7 @@
 			)
 		)
 		(property "Footprint" "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical"
-			(at 110.49 66.04 0)
+			(at 121.92 68.58 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5722,7 +6312,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 110.49 66.04 0)
+			(at 121.92 68.58 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5733,7 +6323,7 @@
 			)
 		)
 		(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
-			(at 110.49 66.04 0)
+			(at 121.92 68.58 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6089,7 +6679,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 97.79 90.17 0)
+		(at 104.14 90.17 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -6100,7 +6690,7 @@
 		(fields_autoplaced yes)
 		(uuid "f959da6c-72d1-42ae-ac9f-811c979d0689")
 		(property "Reference" "#PWR03"
-			(at 97.79 96.52 0)
+			(at 104.14 96.52 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6111,7 +6701,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 97.79 95.25 0)
+			(at 104.14 95.25 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -6121,7 +6711,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 97.79 90.17 0)
+			(at 104.14 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6132,7 +6722,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 97.79 90.17 0)
+			(at 104.14 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6143,7 +6733,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 97.79 90.17 0)
+			(at 104.14 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

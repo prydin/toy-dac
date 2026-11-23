@@ -31,6 +31,8 @@ The signal chain is entirely made-from-scratch RTL:
 
 Internal test sources (silent, DC, 1 kHz DDS sine) and a bypass mode
 (raw I²S → modulator) are included for bring-up and characterisation.
+The DDS uses the selected audio oscillator family to produce 1 kHz at both
+22.5792 MHz and 24.576 MHz sample-pipeline clocks.
 
 The current build is surpassing 90 dB SNR. The remaining distortion is
 mainly the second and third harmonics (H2 and H3), which we believe are
@@ -64,3 +66,285 @@ Open `fpga/toy-dac/toy-dac.xpr` in Vivado 2024.2, run synthesis +
 implementation + bitstream generation, and program the Cmod S7. The
 target part and pin assignments live in
 `fpga/toy-dac/toy-dac.srcs/constrs_1/new/root.xdc`.
+
+## Standalone switching test
+
+The independent [switching-test design](fpga/switching-test/switching_test.v)
+uses only the 24.576 MHz external oscillator and a divide-by-eight counter.
+It drives both DAC output pairs continuously at **3.072 MHz, 50% duty**,
+with complementary positive/negative pins. It has no DAC modules, I2S,
+MMCM, reset sequencer, mute logic, control registers, or clock switching.
+The 48 kHz-family oscillator is always enabled; the 44.1 kHz oscillator
+is disabled. Buttons and I2S input do not affect this design.
+
+Build from a Vivado command prompt:
+
+```bat
+cd fpga\switching-test
+vivado -mode batch -source build.tcl
+```
+
+Program `fpga\switching-test\build\switching_test.bit` through Hardware
+Manager, not the normal DAC bitstream. This does not change the DAC project.
+If you previously set `DAC_OUTPUT_PATTERN` or `MODULATOR_DITHER_SHIFT` in
+the DAC project's generic overrides, remove those entries before rebuilding
+the normal DAC: those experimental parameters have been removed.
+
+Clock input: JA3 / FPGA H4. Oscillator enables: J2 low, H2 high.
+Left outputs: A4/A3. Right outputs: K14/L14. Both channels are in phase.
+The period should be **325.52 ns**, with **162.76 ns** high and low.
+Use a short timebase and sufficient sample rate to resolve those intervals.
+The oscillator and analog hardware remain part of the test; ideal zero
+differential average does not guarantee zero DC with analog mismatch.
+
+For comparison, the previous divide-by-four (6.144 MHz) measurement had
+marked peaks at 2.594 kHz (-107.02 dBV), 707.5 Hz (-116.70 dBV),
+4.480 kHz (-118.78 dBV), and 4.009 kHz (-119.97 dBV).
+Keep analyzer settings and connections unchanged when comparing the new
+divide-by-eight measurement.
+
+Standalone waveform simulation (from a separate working directory, with
+`REPO` set to the absolute repository path):
+
+```bat
+xvlog -sv "%REPO%\fpga\switching-test\switching_test.v" "%REPO%\fpga\switching-test\switching_test_tb.sv"
+xelab switching_test_tb -s switching_test_sim
+xsim switching_test_sim -R
+```
+
+## FIR saturation simulation
+
+`fir_saturation_tb.sv` exercises the stereo fractional ASRC and its three
+halfband interpolators with their production coefficients. It uses a fixed
+1:8 input-to-ASRC-output ratio at nominal 48 kHz, with the servo disabled.
+Every case resets the pipeline and measures after FIFO priming, from input
+sample 300 through 749. It covers opposite full-scale DC rails, a rail-to-rail
+step, 1, 10 and 19 kHz sines at two phases, and a 12 kHz `+,+,-,-` pattern.
+The pattern's samples correspond to a sine whose continuous peak is
+sqrt(2) times its sampled peak (3.01 dB higher). Except for the DC case,
+each stimulus is repeated with 0, 1 and 2 dB of input attenuation.
+
+Run in a Vivado command prompt, starting from the repository root:
+
+```bat
+set "REPO=%CD%"
+mkdir "%TEMP%\toy-dac-fir"
+cd /d "%TEMP%\toy-dac-fir"
+copy "%REPO%\fpga\toy-dac\src\rtl\frac_asrc.mem" .
+xvlog -sv "%REPO%\fpga\toy-dac\src\rtl\frac_servo.v" "%REPO%\fpga\toy-dac\src\rtl\fractional_asrc.v" "%REPO%\fpga\toy-dac\src\rtl\halfband_up2.v" "%REPO%\fpga\toy-dac\src\rtl\asrc.v" "%REPO%\fpga\toy-dac\src\sim\fir_saturation_tb.sv"
+xelab fir_saturation_tb -s fir_saturation
+xsim fir_saturation -R
+```
+
+Inspect the transcript for `PASS` or `Fatal`; XSim can return zero after
+`$fatal`. `PASS` means the measurement and assertions completed, not that
+there was no clipping. `fir_saturation.csv` records one row per case and
+stage/channel (`fl`/`fr` for fractional, `h1l`/`h1r` through `h3l`/`h3r`
+for halfbands). `kind` is 0 for DC, 1 for step, 2 for sine and 3 for the
+12 kHz pattern. `gain` is the linear input gain; `phase_rad` is the left
+channel's starting phase and the right sine is shifted by pi/2. For each
+row, `samples`, `positive_clips`, `negative_clips`, `wraps`, `min_pre` and
+`max_pre` describe the measured rounded values before the 32-bit clamp.
+Halfband rows cover the filtered even branch; its odd branch passes through
+an already-clamped input. The bench checks the corresponding registered and
+emitted samples, output cadence, FIFO depth, fractional accumulator adds and
+rounding, and halfband product sums and rounding. It does not independently
+check coefficient interpolation or every intermediate multiply.
+
+These are finite, synchronized test cases, not a worst-case headroom proof.
+The servo, other ASRC phase trajectories and the 44.1 kHz family are not
+covered, nor is analog hardware behavior.
+
+### Analyze an audio file
+
+The Python analyzer runs mono or stereo WAV, FLAC, and other files supported
+by libsndfile through a floating-point model of the fractional filter and
+three halfbands. Install its dependencies once, then run it from the
+repository root:
+
+```bat
+python -m pip install -r scripts\requirements-fir-analysis.txt
+python scripts\analyze_fir_clipping.py "C:\path\to\music.flac"
+python scripts\analyze_fir_clipping.py "C:\path\to\music.flac" --attenuation-db 2
+python scripts\analyze_fir_clipping.py "C:\path\to\music.flac" --phase 16
+```
+
+Only 44.1 and 48 kHz input files are supported; convert other sample rates
+before analysis. Input is decoded without normalization, so the file's
+original levels are preserved. Non-finite or out-of-range floating-point
+samples are rejected. The model reads the deployed coefficient ROM, uses
+the nominal 1:8 ASRC ratio, clamps after each stage, and processes in
+blocks; the default block size can be changed with `--block-frames`.
+
+The report lists each channel and stage's output sample count, number and
+percentage of samples newly clipped at that stage, and longest consecutive
+clipped-output streak. Counts include 68 zero-valued input frames appended
+to capture the filter tail, and the zero-history startup transient. The
+halfband counts and streaks include both the filtered even samples and the
+passthrough odd samples; odd samples cannot be newly clipped at that stage.
+A sample previously clipped upstream is not counted again merely for being
+at a rail, and counts from different stages must not be added as unique
+events. Streaks are measured at each stage's displayed output rate.
+
+This is not bit-exact RTL simulation: arithmetic is floating-point, FIFO
+startup/muting and servo drift are not simulated, and the ASRC phase offset
+is fixed. `--phase` selects an offset from 0 to 31 in units of 1/256 input
+sample; each run then uses the corresponding eight phases, so comparing
+offsets can show sensitivity to asynchronous clock phase. Actual servo
+operation can move through phases during a track. The model does not cover
+the volume control, modulator, or analog output. Very small excursions near
+the rails may differ by a few 32-bit LSBs from hardware.
+
+Regression tests (including comparisons with the RTL saturation bench):
+
+```bat
+python -m unittest discover -s scripts -p test_analyze_fir_clipping.py -v
+```
+
+### Input headroom attenuation
+
+CTRL register `0x03` bits 6:5 attenuate the signal before the fractional
+ASRC and halfband interpolators: `0` = 0 dB (power-on default and exact
+pass-through), `1` = -1 dB, `2` = -2 dB, `3` = -3 dB. It applies to I2S
+input and to the DDS-through-ASRC diagnostic; interpolation bypass and the
+direct DDS path do not pass through the filters and are not attenuated. The
+gain is not restored later, so maximum output level drops by the selected
+amount. A change takes effect immediately, without a ramp, and may click.
+Writing CTRL rewrites every field, so use read-modify-write. The setting is
+kept across clock-family switches.
+
+`input_attenuator_tb.v` checks the four gains against a reference model,
+rail values, rounding, the clock-domain crossing, and retention across a
+pipeline reset. Run it in a Vivado command prompt from the repository root:
+
+```bat
+set "REPO=%CD%"
+mkdir "%TEMP%\toy-dac-atten"
+cd /d "%TEMP%\toy-dac-atten"
+xvlog "%REPO%\fpga\toy-dac\src\rtl\input_attenuator.v" "%REPO%\fpga\toy-dac\src\sim\input_attenuator_tb.v"
+xelab input_attenuator_tb -s input_attenuator_sim
+xsim input_attenuator_sim -R
+```
+
+### Return-to-zero output test mode
+
+CTRL register `0x03` bit 7 switches the output pins from normal NRZ coding
+to a diagnostic return-to-zero (RZ) coding. The default is `0` (NRZ). In RZ
+mode each modulator bit (two sclk periods) drives `P = bit, N = ~bit` for the
+first sclk, then holds both legs low for the second. Every bit then has
+exactly one pulse on one leg, so each channel has a constant two edges per bit
+and the common mode follows a fixed pattern that does not depend on the data.
+The differential output is 6 dB lower. Use it to separate edge-timing jitter
+(which RZ makes worse, because there are more edges) from data-dependent
+edge/ISI errors (which RZ removes). It needs `MODULATOR_RATE_DIV >= 2`.
+Mute and reset still force all pins low. Use read-modify-write when changing
+it.
+
+`rz_output_tb.sv` simulates the full `top` in DDS mode and checks the pins.
+It checks that NRZ is unchanged, that RZ alternates active and all-low
+cycles, that the active cycle shows the current modulator bit, and that mute
+still works. Run it from a directory that contains copies of the `.mem` files
+from `fpga\toy-dac\src` (for example `frac_asrc.mem` and
+`volume_gain_q23.mem`), after compiling every RTL file with
+`xvlog -sv -i <rtl>` and Vivado's `glbl.v`:
+
+```bat
+xvlog -sv -i "%REPO%\fpga\toy-dac\src\rtl" "%REPO%\fpga\toy-dac\src\sim\rz_output_tb.sv"
+xelab rz_output_tb glbl -L unisims_ver -L unimacro_ver -s rz_snap
+xsim rz_snap -R
+```
+
+## Idle-tone investigation
+
+The current coefficient header selects a **fourth-order** CIFB modulator.
+`dac_idle_tone_tb.v` uses that header, the two hardware PRNG instances and
+seeds, and the hardware divider (`RATE_DIV=2`). Its default clock is
+24.576 MHz. It captures one byte per **modulator update**, so analyze its
+dumps at 12.288 MHz, not at the fabric-clock frequency.
+
+The parallel variants are:
+
+| Variant | Dither amplitude relative to current hardware |
+|---|---|
+| 0 | Off |
+| 1 | Half |
+| 2 | Baseline |
+
+These settings are applied only in the simulation bench. Production
+`dac.v` retains its original fixed dither arithmetic and no experimental
+parameters. Stronger-dither results below are historical experiments.
+
+### Running
+
+From the repository root in a **Vivado command prompt** (commands below use
+Windows Command Prompt syntax), create a separate simulation working directory:
+
+```bat
+set "REPO=%CD%"
+mkdir "%TEMP%\toy-dac-idle"
+cd /d "%TEMP%\toy-dac-idle"
+xvlog -sv "%REPO%\fpga\toy-dac\src\rtl\dac.v" "%REPO%\fpga\toy-dac\src\rtl\random.v" "%REPO%\fpga\toy-dac\src\sim\dac_idle_tone_tb.v" -i "%REPO%\fpga\toy-dac\src\rtl"
+xelab dac_idle_tone_tb -s idle_sweep
+xsim idle_sweep -R
+python "%REPO%\scripts\analyze_idle_tones.py" --sample-rate 12288000 --decim 128
+```
+
+The Python analysis requires NumPy and SciPy; Matplotlib is needed only for
+`--plot`. Existing legacy dumps still default to 108 MHz / 1024, so always
+specify the actual dump rate for this bench. Analysis discards FIR startup
+and end transients, uses multistage Kaiser FIR decimation with 170 dB design
+rejection, and reports integrated 20 Hz-20 kHz power and bin powers
+separately. Local spectral peaks are candidates, not proof of tonal behavior.
+Noncoherent sine THD/SNR is suppressed to avoid reporting window leakage.
+
+Other runs, in separate working directories or with distinct labels:
+
+```bat
+xelab dac_idle_tone_tb -s idle_441 -generic_top "SCLK_HZ=22579200" -generic_top "SAMPLES_PER_RUN=2097152"
+xsim idle_441 -R -testplusarg "label=441"
+python "%REPO%\scripts\analyze_idle_tones.py" idle_441_v0.bin idle_441_v1.bin idle_441_v2.bin --sample-rate 11289600 --decim 128
+
+xsim idle_sweep -R -testplusarg "dc=1" -testplusarg "label=plus1"
+xsim idle_sweep -R -testplusarg "dc=-1" -testplusarg "label=minus1"
+xsim idle_sweep -R -testplusarg "sine=1" -testplusarg "label=sine90"
+```
+
+The sine stimulus is 1 kHz at 90% digital full scale; this is a stability
+check, not a coherent high-dynamic-range distortion measurement.
+The bench checks widened state updates for overflow and verifies that the
+baseline dither arithmetic is unchanged. A failing
+variant's capture is truncated to an empty file, which analysis rejects.
+Check the simulator transcript for `PASS` or `Fatal`: XSim can return exit
+code zero even after `$fatal`.
+
+Analysis regression tests, from the repository root:
+
+```bat
+python -m unittest discover -s scripts -p test_analyze_idle_tones.py -v
+```
+
+### Initial simulation results
+
+At 24.576 MHz / 2, after 100,000 settling updates and 4,194,304 captured
+updates (341 ms), integrated 20 Hz-20 kHz power was:
+
+| Dither | Integrated power |
+|---|---|
+| Off | -147.68 dBFS |
+| Half | -143.22 dBFS |
+| Baseline | -139.51 dBFS |
+| Double | -134.40 dBFS |
+
+Quadruple dither overflowed the last integrator at update 3,055.
+The other settings remained bounded, including a separate 90%-full-scale
+sine test. A 22.5792 MHz / 2 silence run also passed the bounded-state checks.
+Neither clock-family test reproduced the measured 1-3 kHz analog cluster.
+These are finite captures with one deterministic PRNG/reset sequence, not
+a proof that limit cycles cannot occur with other histories or inputs.
+
+Here 0 dBFS means a sine with unit peak at the normalized one-bit output.
+The coefficient header's signal gain is approximately 0.5, so these levels
+are not directly referenced to the DAC's full-scale analog sine, nor are
+they dBV. No production dither default was changed. The next hardware tests
+should distinguish switching/reference coupling and ultrasonic
+aliasing/demodulation from digital bitstream tones before changing the loop.
