@@ -48,7 +48,7 @@ FS_DSM_IN  = 6_750_000             # DSM din update rate (same both builds)
 FS_ASRC_OLD = 1_687_500            # fractional ASRC output @ 108 MHz build
 FS_ASRC_NEW =   843_750            # fractional ASRC output @ 54 MHz build
 
-AMP_FS   = 0.5                     # -6 dBFS
+AMP_FS   = 0.9                     # 90% peak FS
 AUDIO_BW = 20_000.0
 
 N_DSM    = 1 << 18                 # modulator samples analysed (FFT window)

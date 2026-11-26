@@ -41,10 +41,10 @@ class FilterTests(unittest.TestCase):
         x[0, 0] = 0.5
         out, flags = Halfband(1).process(x)
         self.assertFalse(flags.any())
-        self.assertEqual(out[15, 0], 0.5)
+        self.assertEqual(out[7, 0], 0.5)
         self.assertAlmostEqual(out[0, 0], -960 / (1 << 17) * 0.5, places=9)
-        self.assertAlmostEqual(out[12, 0], 80241 / (1 << 17) * 0.5, places=9)
-        self.assertTrue(np.all(out[1:15:2] == 0))
+        self.assertAlmostEqual(out[6, 0], 80241 / (1 << 17) * 0.5, places=9)
+        self.assertTrue(np.all(out[1:7:2] == 0))
 
     def test_periodic_pattern_matches_rtl_counts(self):
         n = np.arange(706)
@@ -52,9 +52,9 @@ class FilterTests(unittest.TestCase):
         # XSim's 450-input-frame window reported these counts on each
         # stage's filtered branch for the steady-state 12 kHz pattern.
         expected = {
-            0: (1800, 900, 1575, 2250),
-            1: (1575, 900, 1350, 2250),
-            2: (1125, 675, 1350, 2250),
+            0: (1800, 1125, 1350, 2025),
+            1: (1575, 900, 900, 900),
+            2: (1125, 450, 900, 1125),
         }
         for attenuation, counts in expected.items():
             analyzer = FIRAnalyzer(1, self.coefficients)
@@ -73,14 +73,14 @@ class FilterTests(unittest.TestCase):
         analyzer.stats = [[ClipStats(), ClipStats()] for _ in range(4)]
         analyzer.process(samples[300:])
         self.assertEqual([(stage[0].clipped, stage[1].clipped) for stage in analyzer.stats],
-                         [(2250, 2250), (0, 0), (2700, 2700), (3600, 3600)])
+                         [(2250, 2250), (1800, 1800), (2700, 2700), (3600, 3600)])
 
     def test_step_matches_rtl_counts(self):
         samples = np.where(np.arange(750) < 400, MAX_SAMPLE / SCALE, -1.0)
         expected = {
-            0: (2185, 134, 2529, 3436),
-            1: (12, 8, 11, 16),
-            2: (0, 2, 2, 4),
+            0: (2185, 1684, 2504, 3338),
+            1: (12, 6, 8, 12),
+            2: (0, 0, 0, 0),
         }
         for attenuation, counts in expected.items():
             analyzer = FIRAnalyzer(1, self.coefficients)

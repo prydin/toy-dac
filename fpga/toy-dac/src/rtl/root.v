@@ -695,9 +695,9 @@ dds #(
     .m_axis_data_tdata(dds_raw)
 );
 
-// Sign-extend and left-shift by 5 (not 6) to leave ~6 dB headroom.
-// Peak ≈ ±2^30, well below the FIR's ±2^31 output clamp.
-assign dds_data = {{1{dds_raw[25]}}, dds_raw[25:0], 5'b0};
+// Sign-extend and left-shift by 6 for a 90% peak-FS tone.
+// Peak ≈ ±1932722176 (−0.915 dBFS), leaving 10% headroom below full scale.
+assign dds_data = $signed({{6{dds_raw[25]}}, dds_raw[25:0]}) <<< 6;
 
 // Sample-rate divider: ~Fs_nominal tick from sclk. SAMPLE_DIV=512 is
 // exact for both families (sclk = 512 x Fs_nominal).

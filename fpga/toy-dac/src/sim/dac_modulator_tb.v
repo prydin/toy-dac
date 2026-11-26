@@ -8,7 +8,7 @@
 //   * DC = 0          (silent — should produce noise-shaped quantization
 //                      noise at high frequency only, low audio-band noise)
 //   * DC = +FS/1000   (MODE_DC)
-//   * 1 kHz sine at -6 dBFS (MODE_DDS-equivalent)
+//   * 1 kHz sine at 90% peak FS (MODE_DDS-equivalent)
 //
 // For each phase, we measure:
 //   * mean of dout (should be ≈ din/FS in the [-1,+1] mapping → 0.5±din/2FS bit prob.)
@@ -122,8 +122,8 @@ module dac_modulator_tb;
         if (phase == 3) begin
             sine_phase = sine_phase + sine_inc;
             if (sine_phase > 6.283185307) sine_phase = sine_phase - 6.283185307;
-            // -6 dBFS sine → amplitude 0.5 × 2^31
-            sine_int = $rtoi($cos(sine_phase) * (32'sh40000000));
+            // 90% peak-FS sine
+            sine_int = $rtoi($cos(sine_phase) * (2147483648.0 * 0.90));
             din    <= sine_int;
             dvalid <= 1'b1;
         end
@@ -189,13 +189,13 @@ module dac_modulator_tb;
         #500_000;
         report_phase("Phase 2 (DC = +FS/1000)");
 
-        // ── Phase 3: 1 kHz sine at -6 dBFS ──
-        $display("Phase 3: 1 kHz sine, -6 dBFS (MODE_DDS equivalent)");
+        // ── Phase 3: 1 kHz sine at 90% peak FS ──
+        $display("Phase 3: 1 kHz sine, 90% peak FS (MODE_DDS equivalent)");
         phase = 3;
         reset_stats();
         // hold a fresh stats window; the sine generator drives din/dvalid
         #2_000_000;   // 2 ms — 2 full cycles
-        report_phase("Phase 3 (sine -6 dBFS)");
+        report_phase("Phase 3 (sine 90% peak FS)");
 
         // ── Phase 4: din = 0 again, but dvalid pulsing (true silence) ──
         $display("Phase 4: din = 0 with dvalid asserted (true silence)");

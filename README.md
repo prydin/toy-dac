@@ -155,7 +155,59 @@ These are finite, synchronized test cases, not a worst-case headroom proof.
 The servo, other ASRC phase trajectories and the 44.1 kHz family are not
 covered, nor is analog hardware behavior.
 
+### Halfband interpolation regression
+
+The 15-tap prototype is defined at the **output** sample rate. Its even
+coefficients operate on eight consecutive **input** samples, and the odd
+output is the input delayed by three samples. Earlier RTL and clipping-model
+versions incorrectly used every other input sample and a seven-sample
+delay. Rebuild the FPGA bitstream to use the corrected indexing; earlier
+halfband clipping results must be remeasured.
+
+`halfband_up2_tb.sv` independently inserts zeros and convolves with the full
+prototype. It checks every emitted sample and output spacing at input
+periods of 64, 32 and 16 clocks, including impulse, rail-to-rail steps,
+the quarter-rate pattern, random samples, rounding and saturation.
+From a Vivado command prompt, run in a scratch directory:
+
+```bat
+xvlog -sv "%REPO%\fpga\toy-dac\src\rtl\halfband_up2.v" "%REPO%\fpga\toy-dac\src\sim\halfband_up2_tb.sv"
+xelab halfband_up2_tb -s halfband_up2_sim
+xsim halfband_up2_sim -R
+```
+
 ### Analyze an audio file
+
+For a simple vector-in/vector-out model of the three halfband interpolation
+stages, use `interpolate` from `scripts/interpolation_filter.py`:
+
+```python
+import numpy as np
+from interpolation_filter import interpolate
+
+samples = np.array([0.0, 0.5, -0.5, 0.0])
+output = interpolate(samples)  # 32 samples, 8 times the input rate
+single = interpolate(samples, stages=1)  # 8 samples, 2 times the input rate
+unclipped = interpolate(samples, clip=False, stages=3)
+```
+
+Running `python scripts\interpolation_filter.py` displays the rail-pattern
+example when Matplotlib is installed. Change `stages` in the example to
+select the cascade length. Importing the function does not plot.
+
+Run this example with `scripts` on Python's import path, for example from
+the `scripts` directory. Input is a one-dimensional vector of finite,
+normalized samples in `[-1, 1]`; `+1` is quantized to the positive 32-bit
+rail. Each call starts with zero filter history and returns exactly
+`2**stages` output samples per input sample. `stages` must be a positive
+integer and defaults to three, matching the RTL cascade. Append input zeros
+to include the filter tail. The model rounds at each stage; `clip=False`
+disables saturation throughout the cascade. It uses floating-point
+arithmetic and is not guaranteed bit-exact. It models the halfbands only,
+not the preceding fractional ASRC, servo, or DAC.
+The three stages add 49 output-sample periods of FIR group delay, without
+compensation. Full-scale `-,-,+,+` input can still produce clipped
+intersample peaks; use half amplitude to inspect the unclipped waveform.
 
 The Python analyzer runs mono or stereo WAV, FLAC, and other files supported
 by libsndfile through a floating-point model of the fractional filter and
@@ -199,6 +251,7 @@ Regression tests (including comparisons with the RTL saturation bench):
 
 ```bat
 python -m unittest discover -s scripts -p test_analyze_fir_clipping.py -v
+python -m unittest discover -s scripts -p test_interpolation_filter.py -v
 ```
 
 ### Input headroom attenuation

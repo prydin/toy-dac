@@ -7,11 +7,11 @@
 //
 // Architecture:
 //
-//   in_valid     ─►  shift-register x[0..14]
+//   in_valid     ─►  shift-register x[0..7] (input-rate history)
 //                    │
-//                    ├──► y_even = Σ h[2k]·x[2k]   (4-MAC FIR over even taps)
+//                    ├──► y[2m] = Σ h[2k]·x[m-k] (4 symmetric products)
 //                    │
-//                    └──► y_odd  = x[7]            (center tap = h[7] = 1.0,
+//                    └──► y[2m+1] = x[m-3]         (center tap = h[7] = 1.0,
 //                                                   no multiply)
 //
 //   y_even_q, y_odd_q  → emit on internal schedule:
@@ -44,9 +44,8 @@
 // version). Audio-band image rejection at the cascade output is now
 // well below the ΔΣ modulator's in-band noise floor.
 //
-// Resource cost: 4 DSP48 (one per pre-added pair), 14 × DATA_W FFs
-// of shift register, plus the small emission FSM. Per stereo cascade
-// (2 stages × 2 channels): 16 DSP48 total.
+// Four pre-added coefficient products per instance, eight input-history
+// words, plus the small emission FSM. Wide products may use multiple DSPs.
 
 module halfband_up2 #(
     parameter integer DATA_W         = 32,
@@ -78,15 +77,16 @@ module halfband_up2 #(
     localparam signed [COEFF_W-1:0] C4 =  -18'sd18003;    // ≈ -0.137352
     localparam signed [COEFF_W-1:0] C6 =  +18'sd80241;    // ≈ +0.612213
 
-    // ── Input shift register: x_sr[0]=x[m] (latest) … x_sr[14]=x[m-14]
-    reg signed [DATA_W-1:0] x_sr [0:14];
+    // Prototype tap indices are at the output rate; history is at the input
+    // rate. Thus h[2k] multiplies x_sr[k], and h[7] selects x_sr[3].
+    reg signed [DATA_W-1:0] x_sr [0:7];
     integer i;
     always @(posedge clk) begin
         if (rst) begin
-            for (i = 0; i < 15; i = i + 1) x_sr[i] <= {DATA_W{1'b0}};
+            for (i = 0; i < 8; i = i + 1) x_sr[i] <= {DATA_W{1'b0}};
         end else if (enable && in_valid) begin
             x_sr[0] <= in_data;
-            for (i = 1; i < 15; i = i + 1) x_sr[i] <= x_sr[i-1];
+            for (i = 1; i < 8; i = i + 1) x_sr[i] <= x_sr[i-1];
         end
     end
 
@@ -96,21 +96,21 @@ module halfband_up2 #(
     // timing at 108 MHz with DATA_W=32: the pre-add was 33b → multiply
     // didn't fit in a single 25×18 DSP48 and Vivado built it from
     // CARRY4s in fabric, ~17 logic levels).
-    reg signed [DATA_W:0] s0_14_q = {(DATA_W+1){1'b0}};
-    reg signed [DATA_W:0] s2_12_q = {(DATA_W+1){1'b0}};
-    reg signed [DATA_W:0] s4_10_q = {(DATA_W+1){1'b0}};
-    reg signed [DATA_W:0] s6_8_q  = {(DATA_W+1){1'b0}};
+    reg signed [DATA_W:0] s0_7_q = {(DATA_W+1){1'b0}};
+    reg signed [DATA_W:0] s1_6_q = {(DATA_W+1){1'b0}};
+    reg signed [DATA_W:0] s2_5_q = {(DATA_W+1){1'b0}};
+    reg signed [DATA_W:0] s3_4_q = {(DATA_W+1){1'b0}};
     always @(posedge clk) begin
         if (rst) begin
-            s0_14_q <= {(DATA_W+1){1'b0}};
-            s2_12_q <= {(DATA_W+1){1'b0}};
-            s4_10_q <= {(DATA_W+1){1'b0}};
-            s6_8_q  <= {(DATA_W+1){1'b0}};
+            s0_7_q <= {(DATA_W+1){1'b0}};
+            s1_6_q <= {(DATA_W+1){1'b0}};
+            s2_5_q <= {(DATA_W+1){1'b0}};
+            s3_4_q <= {(DATA_W+1){1'b0}};
         end else begin
-            s0_14_q <= x_sr[0]  + x_sr[14];
-            s2_12_q <= x_sr[2]  + x_sr[12];
-            s4_10_q <= x_sr[4]  + x_sr[10];
-            s6_8_q  <= x_sr[6]  + x_sr[8];
+            s0_7_q <= x_sr[0] + x_sr[7];
+            s1_6_q <= x_sr[1] + x_sr[6];
+            s2_5_q <= x_sr[2] + x_sr[5];
+            s3_4_q <= x_sr[3] + x_sr[4];
         end
     end
 
@@ -126,10 +126,10 @@ module halfband_up2 #(
             p4_q <= {(DATA_W+COEFF_W+1){1'b0}};
             p6_q <= {(DATA_W+COEFF_W+1){1'b0}};
         end else begin
-            p0_q <= s0_14_q * C0;
-            p2_q <= s2_12_q * C2;
-            p4_q <= s4_10_q * C4;
-            p6_q <= s6_8_q  * C6;
+            p0_q <= s0_7_q * C0;
+            p2_q <= s1_6_q * C2;
+            p4_q <= s2_5_q * C4;
+            p6_q <= s3_4_q * C6;
         end
     end
 
@@ -149,8 +149,8 @@ module halfband_up2 #(
         (y_full <  $signed({{4{1'b1}}, MIN_VAL})) ? MIN_VAL :
                                                     y_full[DATA_W-1:0];
 
-    // Passthrough: y[2k+1] = h[7] · x[m-7] = 1.0 · x_sr[7]
-    wire signed [DATA_W-1:0] y_odd = x_sr[7];
+    // y[2m+1] = x[m-3] because the prototype center is output tap 7.
+    wire signed [DATA_W-1:0] y_odd = x_sr[3];
 
     // ── Output register ──────────────────────────────────────────
     // y_even latency from in_valid: x_sr (1) + s_q (1) + p_q (1) + y_even_q (1)

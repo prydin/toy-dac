@@ -12,20 +12,16 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import lfilter
 
+from interpolation_filter import (
+    HALFBAND, Halfband, MAX_SAMPLE, MIN_SAMPLE, SCALE, quantize_and_clamp,
+)
+
 
 COEFF_FILE = (Path(__file__).resolve().parent.parent / "fpga" / "toy-dac" /
               "src" / "rtl" / "frac_asrc.mem")
-SCALE = 1 << 31
-MIN_SAMPLE = -SCALE
-MAX_SAMPLE = SCALE - 1
 PHASES = 256
 TAPS = 64
 ASRC_FACTOR = 8
-HALFBAND = np.array(
-    [-960, 0, 4258, 0, -18003, 0, 80241, 0,
-     80241, 0, -18003, 0, 4258, 0, -960],
-    dtype=np.float64,
-) / (1 << 17)
 # 63 ASRC history samples plus the three halfband impulse responses.
 TAIL_FRAMES = 68
 
@@ -75,13 +71,6 @@ class ClipStats:
         return 100.0 * self.clipped / self.total if self.total else 0.0
 
 
-def quantize_and_clamp(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Approximate the RTL's round-half-up and signed 32-bit saturation."""
-    rounded = np.floor(samples * SCALE + 0.5)
-    clipped = (rounded < MIN_SAMPLE) | (rounded > MAX_SAMPLE)
-    return np.clip(rounded, MIN_SAMPLE, MAX_SAMPLE) / SCALE, clipped
-
-
 class FractionalASRC:
     def __init__(self, coefficients: np.ndarray, channels: int, phase: int):
         self.coefficients = coefficients[phase:PHASES:32]
@@ -94,24 +83,6 @@ class FractionalASRC:
                 self.coefficients[phase], [1.0], samples, axis=0, zi=self.state[phase]
             )
         return result.reshape(-1, samples.shape[1])
-
-
-class Halfband:
-    def __init__(self, channels: int):
-        self.state = np.zeros((len(HALFBAND) - 1, channels))
-        self.history = np.zeros((7, channels))
-
-    def process(self, samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        even, self.state = lfilter(HALFBAND, [1.0], samples, axis=0, zi=self.state)
-        even, clipped = quantize_and_clamp(even)
-        delayed = np.concatenate((self.history, samples), axis=0)
-        odd = delayed[:len(samples)]
-        self.history = delayed[-7:].copy()
-        out = np.empty((len(samples) * 2, samples.shape[1]))
-        flags = np.zeros(out.shape, dtype=bool)
-        out[0::2], out[1::2] = even, odd
-        flags[0::2] = clipped
-        return out, flags
 
 
 class FIRAnalyzer:

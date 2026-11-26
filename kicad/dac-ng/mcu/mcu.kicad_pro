@@ -70,12 +70,7 @@
         }
       },
       "diff_pair_dimensions": [],
-      "drc_exclusions": [
-        [
-          "starved_thermal|95662958|78230000|3d73bb9e-8f21-4f3c-aa07-ca2f3b959545|b07bbc54-083a-4929-8724-58099fd604c2|F.Cu",
-          ""
-        ]
-      ],
+      "drc_exclusions": [],
       "meta": {
         "version": 2
       },

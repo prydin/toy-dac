@@ -13,9 +13,9 @@ constexpr uint8_t kDACdAddress = 0x60;
 constexpr time_t kBounceGuardDuration = 200; // in milliseconds
 
 // IO pins
-constexpr uint8_t kVolumeKnobPinA = 1;
+constexpr uint8_t kVolumeKnobPinA = 3;
 constexpr uint8_t kVolumeKnobPinB = 4;
-constexpr uint8_t kDitherButtonPin = 3;
+constexpr uint8_t kDitherButtonPin = 1;
 
 constexpr uint8_t kMinVolume = 0;
 constexpr uint8_t kMaxVolume = 255;
@@ -259,8 +259,8 @@ void processSerialCommand()
     if (command == '\r' || command == '\n' || command == ' ' || command == '\t') {
         return;
     }
-    if (command != 'n' && command != 'a' && command != 'd') {
-        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither.");
+    if (command != 'n' && command != 'a' && command != 'd' && command != 'i') {
+        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither, i: toggle interpolation inhibit.");
         return;
     }
 
@@ -283,6 +283,9 @@ void processSerialCommand()
     case 'd':
         controlValue ^= 1 << kDACControlDither;
         break;
+    case 'i':
+        controlValue ^= 1 << kDACControlInhibitInterpolation;
+        break;
     }
 
     if (!writeDACRegister(kDACControlRegister, controlValue)) {
@@ -304,6 +307,12 @@ void processSerialCommand()
         printDither(userSettings.ditherEnabled);
         settingsDirty = true;
         Serial.println(userSettings.ditherEnabled ? "Dither: on" : "Dither: off");
+        break;
+    case 'i':
+        userSettings.inhibitInterpolation = (controlValue & (1 << kDACControlInhibitInterpolation)) != 0;
+        printInhibitInterpolation(userSettings.inhibitInterpolation);
+        settingsDirty = true;
+        Serial.println(userSettings.inhibitInterpolation ? "Interpolation inhibit: on" : "Interpolation inhibit: off");
         break;
     }
 }
@@ -369,10 +378,10 @@ void setup()
         Serial.println("Invalid EEPROM volume; using default");
         userSettings.volume = kDefaultVolume;
     }
-    // Make pin 3 an input with an internal pull-up resistor
-    pinMode(4, INPUT_PULLUP);
-    pinMode(1, INPUT_PULLUP); 
-    pinMode(3, INPUT_PULLUP); // For the rotary encoder
+    // Rotary encoder pins
+    pinMode(kVolumeKnobPinA, INPUT);
+    pinMode(kVolumeKnobPinB, INPUT); 
+    pinMode(kDitherButtonPin, INPUT); 
 
     ditherButton.attachClick([]() {
         userSettings.ditherEnabled = !userSettings.ditherEnabled;
@@ -389,7 +398,9 @@ void setup()
     setDither(userSettings.ditherEnabled);
     setVolume(restoredVolume);
     setOutputMute(false);
-    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0-3 dB), d: toggle dither.");
+    userSettings.inhibitInterpolation = false;
+    setInhibitInterpolation(userSettings.inhibitInterpolation);
+    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0-3 dB), d: toggle dither, i: toggle interpolation inhibit.");
 }
 
 void loop()
@@ -399,6 +410,13 @@ void loop()
     static time_t lastChange = millis();
     static bool userSettingsUpdatePending = false;
     long volume;
+
+    /*
+    Serial.print(digitalRead(kVolumeKnobPinA));
+    Serial.print(" ");
+    Serial.print(digitalRead(kVolumeKnobPinB));
+    Serial.println();
+    */
 
     // Tick the controls
     ditherButton.tick();

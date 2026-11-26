@@ -17,13 +17,9 @@
 //   tvalid            : tied high (one new sample per aclk, same as the IP
 //                       was configured for).
 //
-// The downstream code in root.v takes tdata[25:0] and left-shifts it by 5
-// into the 32-bit modulator input.  For the tone to sit at the intended
-// ~-6 dBFS (peak ~+-2^30), tdata[25:0] must be FULL-SCALE 26-bit signed
-// (~+-2^25).  The LUT is generated at its natural 18-bit full-scale
-// (+-(2^17 - 1)); we left-shift it by 8 when packing into tdata so it
-// reaches full 26-bit scale.  (Merely sign-extending 18 -> 26 leaves the
-// tone at +-2^22 ~ -54 dBFS, ~48 dB too quiet.)
+// The downstream code in root.v takes tdata[25:0] and left-shifts it by 6
+// into the 32-bit modulator input.  The LUT is scaled to 90% of its
+// natural full-scale value, producing a 90% peak-FS tone.
 // -----------------------------------------------------------------------------
 `default_nettype none
 
@@ -56,8 +52,8 @@ module dds #(
     initial begin
         pi = 3.14159265358979323846;
         for (i = 0; i < 1024; i = i + 1) begin
-            // Full-scale 18-bit signed: ±(2^17 - 1) = ±131071
-            sine_lut[i] = $rtoi($sin(2.0 * pi * i / 1024.0) * 131071.0);
+            // 90% of 18-bit full-scale: ±117964
+            sine_lut[i] = $rtoi($sin(2.0 * pi * i / 1024.0) * 117964.0);
         end
     end
 
@@ -93,12 +89,9 @@ module dds #(
     end
 
     // Scale the 18-bit signed sample up to full-scale 26-bit signed by
-    // left-shifting 8 (= x256), so tdata[25:0] spans ~+-2^25.  root.v then
-    // left-shifts by 5 more to place the tone at ~+-2^30 ~ -6 dBFS at the
-    // modulator input.  An earlier version sign-extended 18 -> 26 instead,
-    // leaving the tone at ~+-2^22 ~ -54 dBFS (showed up as a ~-50 dBV test
-    // tone on the analyzer).  Upper 6 bits of tdata are zero, matching the
-    // IP's 26-in-32 packing.
+    // left-shifting 8 (= x256).  root.v then left-shifts by 6 more, yielding
+    // approximately ±1932722176 in the 32-bit modulator input (~90% FS).
+    // Upper 6 bits of tdata are zero, matching the IP's 26-in-32 packing.
     wire signed [25:0] sine_26 = {sine_q, 8'b0};
 
     assign m_axis_data_tdata  = {6'b0, sine_26};
