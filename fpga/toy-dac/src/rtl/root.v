@@ -490,15 +490,20 @@ end
 
 wire i2s_clock_alive = (i2s_clock_timeout_cnt < I2S_CLOCK_TIMEOUT_CYCLES);
 
-wire        asrc_rst_in   = prst | (i2s_mode & (rm_asrc_rst_sclk | ~i2s_clock_alive));
+// Hold the ASRC in reset whenever it is not in use (direct DDS / OFF modes).
+// The I2S receiver keeps writing its ring buffer in those modes, so without
+// this the buffer fill is far off the setpoint on return to I2S.
+wire        asrc_rst_in   = prst | ~(i2s_mode | dds_asrc_mode) |
+                            (i2s_mode & (rm_asrc_rst_sclk | ~i2s_clock_alive));
 // Both families give the same Fs_in/Fs_out ratio (SAMPLE_DIV=512,
 // ASRC_OUT_DIV=64 -> 1/8 exactly), so one STEP_NOMINAL_ASRC constant
 // now serves every mode/family — no per-rate mux needed.
 wire [31:0] asrc_step_nom = STEP_NOMINAL_ASRC;
-// Bypass mode forces audio through immediately, so we override the
-// rate-manager's mute (which would otherwise hold us silent for the
-// 250 ms settle window every time rate_manager re-locks).
-wire        audio_mute    = i2s_mode ? ((~bypass_s & rm_mute_sclk) | ~i2s_clock_alive) : 1'b0;
+// Bypass mode skips the rate-manager's 250 ms settle mute so audio comes
+// through immediately, but still mutes while the rate is unlocked or
+// unplayable (rm_asrc_rst is high for the whole UNLOCKED state).
+wire        audio_mute    = i2s_mode ?
+    ((bypass_s ? rm_asrc_rst_sclk : rm_mute_sclk) | ~i2s_clock_alive) : 1'b0;
 
 // ── Digital ASRC (fractional-phase, Phase 4 rewrite) ────────────
 // The new `asrc` owns its own input ring buffers, polyphase filter

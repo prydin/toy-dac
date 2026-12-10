@@ -32,8 +32,10 @@ module volume_control #(
     reg       update_sync_d = 1'b0;
     reg       update_seen = 1'b0;
 
-    reg [7:0] target_volume = 8'd0;
-    reg [7:0] current_volume = 8'd0;
+    localparam [7:0] MUTE_VOLUME = 8'hFF;   // gain_rom[255] = 0
+
+    reg [7:0] target_volume = MUTE_VOLUME;
+    reg [7:0] current_volume = MUTE_VOLUME;
     reg [RAMP_COUNT_W-1:0] ramp_count = {RAMP_COUNT_W{1'b0}};
 
     always @(posedge clk) begin
@@ -43,11 +45,15 @@ module volume_control #(
         update_sync <= update_meta;
         update_sync_d <= update_sync;
 
+        // rst is the sclk pipeline reset, which also fires on every clock-family
+        // switch while the I2C-side target keeps its value. Start muted and force
+        // a recapture once reset is released, so the setting survives the reset
+        // and the gain ramps up to it instead of jumping to 0 dB.
         if (rst) begin
-            update_seen   <= 1'b0;
-            target_volume <= 8'd0;
-            current_volume <= 8'd0;
-            ramp_count    <= {RAMP_COUNT_W{1'b0}};
+            update_seen    <= ~update_sync_d;
+            target_volume  <= MUTE_VOLUME;
+            current_volume <= MUTE_VOLUME;
+            ramp_count     <= {RAMP_COUNT_W{1'b0}};
         end else begin
             if (update_sync_d != update_seen) begin
                 update_seen   <= update_sync_d;

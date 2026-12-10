@@ -64,6 +64,9 @@ module volume_control_tb;
     initial begin
         repeat (3) @(posedge clk);
         rst = 1'b0;
+        // Reset starts muted and ramps to the captured target (0 dB here):
+        // 255 steps x RAMP_CYCLES plus synchronizer latency.
+        repeat (600) @(posedge clk);
 
         send_stereo(32'sh4000_0000, -32'sh4000_0000);
         if ((out_left !== 32'sh4000_0000) ||
@@ -86,6 +89,26 @@ module volume_control_tb;
         send_stereo(32'sh7FFF_FFFF, -32'sh8000_0000);
         if ((out_left !== 32'sd0) || (out_right !== 32'sd0)) begin
             $display("FAIL: mute left=%0d right=%0d", out_left, out_right);
+            $finish;
+        end
+
+        // A pipeline reset (clock-family switch) must keep the I2C setting,
+        // whatever the parity of the update toggle. Two writes leave it at 0.
+        set_volume(8'd20);
+        set_volume(8'd12);
+        repeat (600) @(posedge clk);
+        @(negedge clk) rst = 1'b1;
+        repeat (3) @(posedge clk);
+        @(negedge clk) rst = 1'b0;
+        send_stereo(32'sh4000_0000, -32'sh4000_0000);
+        if (out_left !== 32'sd0) begin
+            $display("FAIL: not muted right after reset left=%0d", out_left);
+            $finish;
+        end
+        repeat (600) @(posedge clk);
+        send_stereo(32'sh4000_0000, -32'sh4000_0000);
+        if ((out_left < 32'sd537_000_000) || (out_left > 32'sd539_000_000)) begin
+            $display("FAIL: volume lost across reset left=%0d", out_left);
             $finish;
         end
 

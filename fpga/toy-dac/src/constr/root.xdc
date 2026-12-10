@@ -11,7 +11,7 @@ create_clock -period 83.330 -name sys_clk_pin -waveform {0.000 41.660} [get_port
 create_clock -period 44.288 -name ext_clk1_pin -waveform {0.000 22.144} [get_ports ext_clk1]
 create_clock -period 40.690 -name ext_clk2_pin -waveform {0.000 20.345} [get_ports ext_clk2]
 
-# ext_clk1/ext_clk2 both reach the BUFGMUX in external_clock (clock.v)
+# ext_clk1/ext_clk2 both reach the clock mux in external_clock (clock.v)
 # but only one drives sclk at a time — the other input is a genuinely
 # independent, unrelated oscillator, not just an unused path. Without
 # this, Vivado has no way to know the two clocks never coexist and
@@ -122,14 +122,15 @@ set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 set_property CONFIG_MODE SPIx4 [current_design]
 
-# The delta-sigma loop in dac.v advances only once every RATE_DIV mclk cycles
-# (currently 4). Hold registers inside each DAC sample input/dither on the same
-# mod_en tick as the sigma state, so paths between those registers and the
-# sigma/output registers have the full divider period to settle.
+# The delta-sigma loop in dac.v advances only once every MODULATOR_RATE_DIV
+# sclk cycles (root.v, currently 2). The sample input/dither hold registers
+# load on the same mod_en tick as the sigma state, so paths between those
+# registers and the sigma/output registers have the full divider period to
+# settle. Keep setup = RATE_DIV and hold = RATE_DIV - 1 in step with root.v.
 set dac_slow_from [get_cells -hierarchical -filter {IS_SEQUENTIAL && (NAME =~ *dac_left/sigma_reg* || NAME =~ *dac_left/din_held_reg* || NAME =~ *dac_left/dither1_held_reg* || NAME =~ *dac_left/dither2_held_reg* || NAME =~ *dac_right/sigma_reg* || NAME =~ *dac_right/din_held_reg* || NAME =~ *dac_right/dither1_held_reg* || NAME =~ *dac_right/dither2_held_reg*)}]
 set dac_slow_to   [get_cells -hierarchical -filter {IS_SEQUENTIAL && (NAME =~ *dac_left/sigma_reg* || NAME =~ *dac_left/dout_reg* || NAME =~ *dac_right/sigma_reg* || NAME =~ *dac_right/dout_reg*)}]
-set_multicycle_path -setup 4 -from $dac_slow_from -to $dac_slow_to
-set_multicycle_path -hold  3 -from $dac_slow_from -to $dac_slow_to
+set_multicycle_path -setup 2 -from $dac_slow_from -to $dac_slow_to
+set_multicycle_path -hold  1 -from $dac_slow_from -to $dac_slow_to
 
 
 # set_input_delay -clock [get_clocks -of_objects [get_pins clocks/inst/mmcm_adv_inst/CLKOUT1]] 15.000 [get_ports {pio1 pio2 pio3 pio4 pio5 pio6 pio7 pio8 pio9 pio16 pio17 pio18 pio19 pio20}]

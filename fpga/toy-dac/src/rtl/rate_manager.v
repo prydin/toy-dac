@@ -7,10 +7,11 @@
 // into one of a small set of supported sample rates, debounces, and
 // drives the ASRC's nominal NCO increment + reset/mute lines.
 //
-// Supported rates (Plan C, FIR is the bottleneck above ~48 kHz):
-//   32 kHz, 44.1 kHz, 48 kHz
-// Anything outside those ranges raises `unsupported` and keeps the
-// audio output muted.
+// Classified rates: 32 kHz, 44.1 kHz, 48 kHz. Only 44.1k and 48k are
+// playable (fixed ASRC step and oscillator families); 32 kHz and
+// anything outside the ranges below raise `unsupported` and keep the
+// audio muted. MATCHES_REQUIRED consecutive unplayable measurements
+// after a lock drop back to UNLOCKED (muted).
 //
 // Period boundaries (mclk cycles per lrclk period, computed from
 // MCLK_HZ at synthesis):
@@ -139,11 +140,23 @@ module rate_manager #(
     // running candidate, increment the match counter. If it doesn't
     // (or comes back invalid), reset the candidate. Once the count
     // reaches MATCHES_REQUIRED we have a confirmed rate.
+    // Only 44.1k and 48k can be played: the ASRC step and the oscillator
+    // families are fixed to those two. 32k is still classified (so it can be
+    // reported) but is never confirmed, so it stays muted like RC_INV.
+    function is_playable;
+        input [1:0] rc;
+        is_playable = (rc == RC_44K) || (rc == RC_48K);
+    endfunction
+
     reg [1:0] candidate   = RC_INV;
     reg [3:0] match_count = 0;
+    reg [3:0] bad_count   = 0;   // consecutive unplayable measurements
     wire [1:0] new_rc = classify(period);
     wire       confirmed = (match_count >= MATCHES_REQUIRED[3:0])
-                         && (candidate != RC_INV);
+                         && is_playable(candidate);
+    // The input has moved to an unplayable rate after a lock: drop the lock
+    // and mute instead of playing it with the old ASRC step.
+    wire       lost      = (bad_count >= MATCHES_REQUIRED[3:0]);
 
     // ── Settle timer ───────────────────────────────────────────────
     localparam integer SETTLE_CYCLES = (MCLK_HZ / 1000) * SETTLE_MS;
@@ -166,17 +179,22 @@ module rate_manager #(
             rate_code       <= RC_44K;
             candidate       <= RC_INV;
             match_count     <= 0;
+            bad_count       <= 0;
             settle_cnt      <= 0;
             state           <= S_UNLOCKED;
         end else begin
             // ─── Candidate tracking on every rate_valid pulse ──────
             if (rate_valid) begin
+                unsupported <= !is_playable(new_rc);
+                if (is_playable(new_rc))
+                    bad_count <= 0;
+                else if (bad_count < MATCHES_REQUIRED[3:0])
+                    bad_count <= bad_count + 1'b1;
+
                 if (new_rc == RC_INV) begin
-                    unsupported <= 1'b1;
                     candidate   <= RC_INV;
                     match_count <= 0;
                 end else begin
-                    unsupported <= 1'b0;
                     if (new_rc == candidate) begin
                         if (match_count < MATCHES_REQUIRED[3:0])
                             match_count <= match_count + 1'b1;
@@ -215,8 +233,9 @@ module rate_manager #(
                     // Force re-debounce by clearing match_count so we
                     // can't immediately re-trigger again on the next
                     // cycle.
-                    if (confirmed && candidate != rate_code) begin
+                    if ((confirmed && candidate != rate_code) || lost) begin
                         mute        <= 1'b1;
+                        rate_locked <= 1'b0;
                         match_count <= 4'd0;
                         state       <= S_UNLOCKED;
                     end
@@ -232,7 +251,7 @@ module rate_manager #(
                     // inc_nominal is latched and asrc_rst drops.
                     // Clear match_count so we re-debounce from
                     // scratch.
-                    if (confirmed && candidate != rate_code) begin
+                    if ((confirmed && candidate != rate_code) || lost) begin
                         mute        <= 1'b1;
                         rate_locked <= 1'b0;
                         match_count <= 4'd0;
