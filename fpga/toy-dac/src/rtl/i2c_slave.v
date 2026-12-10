@@ -9,6 +9,11 @@
 // Registers 0x00–0x11 exist; 0x03 and 0x0C are read/write, and the
 // remainder are read-only. Never stretches the clock.
 //
+// Multi-byte values are read one register per transaction, so a value
+// could change between the bytes. To keep them coherent, starting a read
+// of a value's low byte (0x04, 0x06, 0x0A or 0x0D) latches its upper
+// bytes, and the upper-byte registers return that latch.
+//
 // scl/sda are open-drain: `*_oe` = 1 drives the line low, 0 releases
 // it (external pull-ups, or the bus master, hold it high).
 
@@ -61,6 +66,9 @@ module i2c_slave #(
     reg [7:0] reg_ptr   = 8'd0;
     reg       ack_high_seen = 1'b0;
     reg [31:0] input_rate_snapshot = 0;
+    reg [7:0]  servo_error_hi_snapshot = 0;   // 0x05
+    reg [23:0] step_adj_hi_snapshot = 0;      // 0x07..0x09
+    reg [7:0]  fifo_count_hi_snapshot = 0;    // 0x0B
 
     // 3-deep synchronizer: [1] is the metastability-safe "now" sample,
     // [2] is the previous cycle's sample, used for edge/condition detect.
@@ -90,13 +98,13 @@ module i2c_slave #(
             8'd2:    reg_rdata_mux = reg2_rdata;
             8'd3:    reg_rdata_mux = reg3_rdata;
             8'd4:    reg_rdata_mux = reg4_rdata;
-            8'd5:    reg_rdata_mux = reg5_rdata;
+            8'd5:    reg_rdata_mux = servo_error_hi_snapshot;
             8'd6:    reg_rdata_mux = reg6_rdata;
-            8'd7:    reg_rdata_mux = reg7_rdata;
-            8'd8:    reg_rdata_mux = reg8_rdata;
-            8'd9:    reg_rdata_mux = reg9_rdata;
+            8'd7:    reg_rdata_mux = step_adj_hi_snapshot[7:0];
+            8'd8:    reg_rdata_mux = step_adj_hi_snapshot[15:8];
+            8'd9:    reg_rdata_mux = step_adj_hi_snapshot[23:16];
             8'd10:   reg_rdata_mux = reg10_rdata;
-            8'd11:   reg_rdata_mux = reg11_rdata;
+            8'd11:   reg_rdata_mux = fifo_count_hi_snapshot;
             8'd12:   reg_rdata_mux = reg12_rdata;
             8'd13:   reg_rdata_mux = input_rate_rdata[7:0];
             8'd14:   reg_rdata_mux = input_rate_snapshot[15:8];
@@ -117,6 +125,9 @@ module i2c_slave #(
             sda_drive <= 1'b0;
             reg_ptr   <= 8'd0;
             input_rate_snapshot <= 0;
+            servo_error_hi_snapshot <= 0;
+            step_adj_hi_snapshot <= 0;
+            fifo_count_hi_snapshot <= 0;
             ack_high_seen <= 1'b0;
         end else if (stop_cond) begin
             state     <= S_IDLE;
@@ -154,8 +165,15 @@ module i2c_slave #(
                                 // Drive the first bit now: the per-bit update
                                 // in S_RD only fires on the *next* scl_fall.
                                 shreg_out <= reg_rdata_mux(reg_ptr);
-                                if (reg_ptr == 8'd13)
-                                    input_rate_snapshot <= input_rate_rdata;
+                                // Reading a low byte latches its upper bytes.
+                                case (reg_ptr)
+                                    8'd4:  servo_error_hi_snapshot <= reg5_rdata;
+                                    8'd6:  step_adj_hi_snapshot <=
+                                               {reg9_rdata, reg8_rdata, reg7_rdata};
+                                    8'd10: fifo_count_hi_snapshot <= reg11_rdata;
+                                    8'd13: input_rate_snapshot <= input_rate_rdata;
+                                    default: ;
+                                endcase
                                 sda_drive <= (reg_rdata_mux(reg_ptr) & 8'h80) == 0;
                                 state     <= S_RD;
                             end else begin

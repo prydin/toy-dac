@@ -23,8 +23,8 @@
 // Register 0x01 — FIFO_FULLNESS (RO)
 //   8-bit scaled FIFO occupancy from the ASRC ring buffer.
 //   0x00 = empty, 0xFF = full or saturated, mapped from asrc_samp_avail_l.
-//   The value is synchronized from sclk to mclk with a two-FF pipeline so it
-//   can be polled with a low-rate housekeeping read.
+//   Crosses from sclk to mclk in the same handshake mailbox as 0x04..0x0B,
+//   so every bit belongs to the same sample.
 //
 // Register 0x02 — STATUS (RO)
 //   Bit 0: underrun sticky flag
@@ -61,7 +61,11 @@
 // Register 0x0A — SERVO_FIFO_COUNT_LO (RO)
 // Register 0x0B — SERVO_FIFO_COUNT_HI (RO)
 //   The exact FIFO count presented to the servo, little-endian. This is a
-//   diagnostic comparison against FIFO_FULLNESS, which crosses to mclk.
+//   diagnostic comparison against FIFO_FULLNESS.
+//
+//   Multi-byte values (0x04..0x05, 0x06..0x09, 0x0A..0x0B, 0x0D..0x10) are
+//   coherent when read lowest address first: reading the low byte latches
+//   the upper bytes, and reads of the upper bytes return that latch.
 //
 // Register 0x0C — VOLUME (RW)
 //   Attenuation in 0.5 dB steps: 0x00 = 0 dB, 0x01 = -0.5 dB, ...,
@@ -231,15 +235,59 @@ module registers #(
         end
     end
 
-    // 0x01 is a polling value, so synchronize the changing sclk bus per bit.
+    // 0x01 and 0x04..0x0B are multi-bit sclk values that change while they
+    // are polled. Sending them bit by bit through 2-FF synchronizers can
+    // capture a mix of old and new bits, so they cross in one toggle-
+    // handshake mailbox, like the input-rate count above: sclk loads the
+    // mailbox and toggles diag_request, and the mailbox holds still until
+    // mclk has copied it and returned the toggle. One round trip takes a
+    // handful of clocks, so the registers still track the servo closely.
+    localparam integer DIAG_W = 72;
     wire [7:0] fifo_fullness_sclk =
         (asrc_samp_avail_l > 16'd255) ? 8'hFF : asrc_samp_avail_l[7:0];
-    reg [7:0] fifo_fullness_mclk_r1 = 8'd0;
-    reg [7:0] fifo_fullness_mclk    = 8'd0;
-    always @(posedge mclk) begin
-        fifo_fullness_mclk_r1 <= fifo_fullness_sclk;
-        fifo_fullness_mclk    <= fifo_fullness_mclk_r1;
+    wire [DIAG_W-1:0] diag_sclk =
+        {fifo_fullness_sclk, servo_fifo_count, servo_step_adj, servo_error};
+    reg [DIAG_W-1:0] diag_mailbox = 0;
+    reg diag_request = 0;
+    reg diag_ack = 0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] diag_ack_sync = 0;
+    always @(posedge sclk) begin
+        if (prst) begin
+            diag_mailbox  <= 0;
+            diag_request  <= 0;
+            diag_ack_sync <= 0;
+        end else begin
+            diag_ack_sync <= {diag_ack_sync[0], diag_ack};
+            if (diag_request == diag_ack_sync[1]) begin
+                diag_mailbox <= diag_sclk;
+                diag_request <= ~diag_request;
+            end
+        end
     end
+
+    // The mailbox is stable for at least three mclk cycles before the
+    // request edge is seen here, so it can be sampled without its own
+    // synchronizer (the clock groups are asynchronous, so no timing is
+    // checked on this path).
+    (* ASYNC_REG = "TRUE" *) reg [2:0] diag_request_sync = 0;
+    reg [DIAG_W-1:0] diag_mclk = 0;
+    always @(posedge mclk) begin
+        if (rst || rate_reset_sync[1]) begin
+            diag_request_sync <= 0;
+            diag_ack          <= 0;
+            diag_mclk         <= 0;
+        end else begin
+            diag_request_sync <= {diag_request_sync[1:0], diag_request};
+            if (diag_request_sync[2] != diag_ack) begin
+                diag_mclk <= diag_mailbox;
+                diag_ack  <= diag_request_sync[2];
+            end
+        end
+    end
+    wire [7:0]  fifo_fullness_mclk    = diag_mclk[71:64];
+    wire [15:0] servo_fifo_count_mclk = diag_mclk[63:48];
+    wire [31:0] servo_step_adj_mclk   = diag_mclk[47:16];
+    wire [15:0] servo_error_mclk      = diag_mclk[15:0];
 
     // 0x02 status is held for about one second after either ASRC rail is hit.
     wire asrc_overrun_event  = asrc_enable &&
@@ -270,8 +318,8 @@ module registers #(
 
     wire overrun_sticky_sclk  = (overrun_hold != 0);
     wire underrun_sticky_sclk = (underrun_hold != 0);
-    reg [1:0] overrun_sync  = 2'b0;
-    reg [1:0] underrun_sync = 2'b0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] overrun_sync  = 2'b0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] underrun_sync = 2'b0;
     always @(posedge mclk) begin
         overrun_sync  <= {overrun_sync[0], overrun_sticky_sclk};
         underrun_sync <= {underrun_sync[0], underrun_sticky_sclk};
@@ -280,14 +328,14 @@ module registers #(
 
     wire [7:0] i2c_reg3_rdata = {rz_ctrl, input_atten_ctrl, input_mute_ctrl, output_mute_ctrl,
                                  bypass_interp_ctrl, (mode == 2'd1), dither_en};
-    wire [7:0] i2c_reg4_servo_error_lo = servo_error[7:0];
-    wire [7:0] i2c_reg5_servo_error_hi = servo_error[15:8];
-    wire [7:0] i2c_reg6_step_adj_b0 = servo_step_adj[7:0];
-    wire [7:0] i2c_reg7_step_adj_b1 = servo_step_adj[15:8];
-    wire [7:0] i2c_reg8_step_adj_b2 = servo_step_adj[23:16];
-    wire [7:0] i2c_reg9_step_adj_b3 = servo_step_adj[31:24];
-    wire [7:0] i2c_reg10_servo_fifo_count_lo = servo_fifo_count[7:0];
-    wire [7:0] i2c_reg11_servo_fifo_count_hi = servo_fifo_count[15:8];
+    wire [7:0] i2c_reg4_servo_error_lo = servo_error_mclk[7:0];
+    wire [7:0] i2c_reg5_servo_error_hi = servo_error_mclk[15:8];
+    wire [7:0] i2c_reg6_step_adj_b0 = servo_step_adj_mclk[7:0];
+    wire [7:0] i2c_reg7_step_adj_b1 = servo_step_adj_mclk[15:8];
+    wire [7:0] i2c_reg8_step_adj_b2 = servo_step_adj_mclk[23:16];
+    wire [7:0] i2c_reg9_step_adj_b3 = servo_step_adj_mclk[31:24];
+    wire [7:0] i2c_reg10_servo_fifo_count_lo = servo_fifo_count_mclk[7:0];
+    wire [7:0] i2c_reg11_servo_fifo_count_hi = servo_fifo_count_mclk[15:8];
     wire [7:0] i2c_reg12_wdata;
     wire       i2c_reg12_wr;
 

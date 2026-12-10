@@ -64,7 +64,9 @@ module fifo_fullness_tb;
         begin
             @(negedge clk);
             sample_count = value[15:0];
-            repeat (3) @(posedge clk);
+            // Allow for the sclk->mclk mailbox: wait for any transfer in
+            // flight, then one full request/ack round trip.
+            repeat (12) @(posedge clk);
             #1;
             if (fullness !== ((value > 255) ? 8'hff : value[7:0])) begin
                 $display("FAIL count=%0d fullness=0x%02x expected=0x%02x",

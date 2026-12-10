@@ -141,6 +141,8 @@ module asrc #(
         .MCLK_HZ     (MCLK_HZ),
         .UPDATE_HZ   (SERVO_UPDATE_HZ),
         .KP          (1024),
+        .KI          (1),            // integral = sum(err) / 4 per update;
+        .KI_SHIFT    (2),            // see frac_servo.v header
         .ERR_DEADBAND(4),
         .STEP_SLEW_PERIOD(4096)
     ) servo_inst (

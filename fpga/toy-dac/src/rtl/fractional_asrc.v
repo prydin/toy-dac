@@ -185,6 +185,20 @@ module fractional_asrc #(
     reg primed = 1'b0;
     wire        launch_ok     = primed && (samples_avail != 16'd0);
 
+    // Rail guard. If the servo ever loses the race (a clock offset
+    // beyond its range, a glitch on the input clock), samples_avail can
+    // leave the safe range [1, SAMP_DEPTH-TAPS+1]. Above it the writer
+    // overwrites FIR history the MAC is still reading, and far above it
+    // the counters lap the ring and the output becomes garbage. At 0
+    // the output stalls. Either way, jump consumed_cnt so samples_avail
+    // is back at SAMP_DEPTH/2: one short skip (overrun) or repeat
+    // (underrun) of audio instead of continuous corruption. The history
+    // the next MAC reads, [origin-TAPS+1, origin], is still in the ring.
+    localparam integer AVAIL_MAX = SAMP_DEPTH - TAPS + 1;
+    wire        mac_launch;
+    wire        avail_off_rail = primed &&
+        ((samples_avail == 16'd0) || (samples_avail > AVAIL_MAX[15:0]));
+
     reg [SAMP_W-1:0]         samp_addr = {SAMP_W{1'b0}};
     reg signed [DATA_W-1:0]  samp_q    = {DATA_W{1'b0}};
 
@@ -204,6 +218,7 @@ module fractional_asrc #(
     // S0: launch / per-MAC context
     // ----------------------------------------------------------------
     reg               s0_active = 1'b0;
+    assign mac_launch = enable && out_strobe && !s0_active && launch_ok;
     reg [TAP_W-1:0]   s0_tap    = {TAP_W{1'b0}};
     reg [PHASE_W-1:0] s0_idx    = {PHASE_W{1'b0}};
     reg [15:0]        s0_alpha  = 16'd0;
@@ -307,6 +322,12 @@ module fractional_asrc #(
                 consumed_cnt <= PRIME_CONSUMED[15:0];
             end
 
+            // ---- Rail guard: re-center (see avail_off_rail). Not on a
+            //      launch cycle, which also writes consumed_cnt; a MAC
+            //      in flight uses its own s0_wbase and is unaffected.
+            if (avail_off_rail && !mac_launch)
+                consumed_cnt <= samples_in_cnt - (SAMP_DEPTH/2);
+
             // ---- Stage propagation (default; S2 is overridden below) ----
             s3_v     <= s2_v;     s3_first <= s2_first; s3_last <= s2_last; s3_alpha <= s2_alpha;
             s4_v     <= s3_v;     s4_first <= s3_first; s4_last <= s3_last;
@@ -316,7 +337,7 @@ module fractional_asrc #(
             s8_last  <= s7_last;
 
             // ---- S1: launch / address-drive ----
-            if (enable && out_strobe && !s0_active && launch_ok) begin
+            if (mac_launch) begin
                 // Launch new MAC: drive tap-0 addresses now
                 coeff_addr_a <= {{(COEFF_AW-PHASE_W-TAP_W){1'b0}},
                                  phase_acc[31 -: PHASE_W]} * TAPS;

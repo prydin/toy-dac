@@ -25,35 +25,46 @@
 //
 // Update rate / gains
 // ───────────────────
-//   The servo updates at UPDATE_HZ (default 2 Hz). Defaults are
-//   KP = 256, KI = 0 — a pure-proportional loop. The plant is a pure
-//   integrator (FIFO depth = ∫rate_error), so:
+//   The servo updates at UPDATE_HZ (asrc.v uses 100 Hz). With the
+//   module defaults (KI = 0) it is a pure-proportional loop. The plant
+//   is a pure integrator (FIFO depth = ∫rate_error), so:
 //
 //     P-only on an integrator plant:  loop gain = KP/s
 //                                     → first-order exponential decay,
 //                                     → no overshoot by construction.
-//     Steady-state error is zero because the plant itself integrates:
-//     any nonzero step adjustment drifts the fill, so the only stable
-//     equilibrium is err = 0.
 //
-//   Because this controller is intentionally P-only by default, a
-//   real input-clock offset settles at a nonzero FIFO-depth error:
-//   step_adj = KP * err. Raise KP or add a cautious integral term if
-//   a large clock offset pushes the ring buffer close to its safe
-//   operating rails.
+//   With P only, a real input-clock offset settles at a nonzero
+//   FIFO-depth error: step_adj = KP * err. In the 44.1 kHz family a
+//   100 ppm offset needs about 53,700 LSB of step_adj, so with KP = 1024
+//   the buffer would sit about 52 samples off the setpoint, using most
+//   of the ~64 samples of slack before a rail.
+//
+//   The integral term removes that offset. It is fractional so it can
+//   be small enough: the accumulator adds KI * err on every update and
+//   the term applied is accumulator / 2^KI_SHIFT. In continuous time
+//   the loop is s^2 + a*KP*s + a*Ki = 0, with a = Fs_out / 2^32 Hz per
+//   LSB and Ki = KI * UPDATE_HZ / 2^KI_SHIFT. asrc.v uses KP = 1024,
+//   KI = 1, KI_SHIFT = 2 at 100 Hz, which gives a damping ratio of about
+//   0.9 before the slew limiter. With the slew limiter, a model of the
+//   loop settles a 100 ppm offset to within the deadband in about 80 s
+//   with no overshoot, and stays stable to 200 ppm. Faster settings
+//   (KI_SHIFT 0 or below) wind up behind the slew limiter at 200 ppm.
+//   The accumulator is clamped to the step_adj range (anti-windup).
 //
 //   (A pure-integral controller on an integrator plant gives loop
 //   gain KI/s² — a harmonic oscillator, marginally stable, rings
 //   forever. Don't do that.)
 //
-//   The slew-rate limiter below dominates the closed-loop dynamics,
-//   so the response time is set by STEP_SLEW_PERIOD, not by KP.
+//   During acquisition the slew-rate limiter below dominates: step_adj
+//   can move only 1 LSB per STEP_SLEW_PERIOD clocks (about 5,500 LSB/s
+//   at 4096), so a 100 ppm offset takes about 10 s to reach, and the
+//   buffer drifts by about 40 samples meanwhile.
 //
 //   Sensitivity:
 //     ∂Fs_consumed / ∂step  =  Fs_out / 2^32
-//   For Fs_out = 1.6875 MHz that's ≈ 3.93·10⁻⁴ Hz per step-LSB, so
-//   STEP_ADJ_MAX = ±2^24 covers about ±6.6 kHz of input-rate
-//   correction — far more than typical crystal drift (< 100 ppm).
+//   For Fs_out = 352.8 kHz (sclk/64, 44.1 kHz family) that's
+//   ≈ 8.2·10⁻⁵ Hz per step-LSB, so STEP_ADJ_MAX = ±2^24 covers about
+//   ±1.4 kHz of input-rate correction, far more than crystal drift.
 //
 // `enable` low pauses servo updates and freezes step at step_nominal
 // (integrator + proportional both forced to zero).  `rst` clears
@@ -66,6 +77,7 @@ module frac_servo #(
     parameter integer UPDATE_HZ          = 2,
     parameter integer KP                 = 256,
     parameter integer KI                 = 0,
+    parameter integer KI_SHIFT           = 0,    // integral = acc >>> KI_SHIFT
     parameter integer ERR_DEADBAND       = 16,
     parameter signed [31:0] STEP_ADJ_MAX =  32'sd16777216,   //  +2^24
     parameter signed [31:0] STEP_ADJ_MIN = -32'sd16777216,   //  -2^24
@@ -113,7 +125,8 @@ module frac_servo #(
 );
 
     // ── PI state ─────────────────────────────────────────────────
-    reg signed [31:0] integ   = 32'sd0;
+    localparam integer INTEG_W = 32 + KI_SHIFT;
+    reg signed [INTEG_W-1:0] integ = {INTEG_W{1'b0}};
     reg signed [31:0] pi_out  = 32'sd0;
 
     // ── Update timer ────────────────────────────────────────────
@@ -143,14 +156,19 @@ module frac_servo #(
     reg signed [15:0]  err_q       = 16'sd0;
     reg signed [47:0]  integ_raw_q = 48'sd0;
     reg signed [31:0]  prop_q      = 32'sd0;
-    reg signed [31:0]  integ_n_q   = 32'sd0;
+    reg signed [INTEG_W-1:0] integ_n_q = {INTEG_W{1'b0}};
     reg signed [33:0]  pi_raw_q    = 34'sd0;
     reg signed [31:0]  pi_n_q      = 32'sd0;
 
-    wire signed [31:0] integ_clamped =
-        (integ_raw_q > STEP_ADJ_MAX) ? STEP_ADJ_MAX :
-        (integ_raw_q < STEP_ADJ_MIN) ? STEP_ADJ_MIN :
-        integ_raw_q[31:0];
+    // Clamp the accumulator so the integral term stays within the
+    // step_adj range.
+    localparam signed [47:0] INTEG_MAX = STEP_ADJ_MAX <<< KI_SHIFT;
+    localparam signed [47:0] INTEG_MIN = STEP_ADJ_MIN <<< KI_SHIFT;
+    wire signed [INTEG_W-1:0] integ_clamped =
+        (integ_raw_q > INTEG_MAX) ? INTEG_MAX[INTEG_W-1:0] :
+        (integ_raw_q < INTEG_MIN) ? INTEG_MIN[INTEG_W-1:0] :
+        integ_raw_q[INTEG_W-1:0];
+    wire signed [31:0] integ_term = integ_n_q >>> KI_SHIFT;
 
     wire signed [31:0] pi_clamped =
         (pi_raw_q > STEP_ADJ_MAX) ? STEP_ADJ_MAX :
@@ -162,7 +180,7 @@ module frac_servo #(
             err_q       <= 16'sd0;
             integ_raw_q <= 48'sd0;
             prop_q      <= 32'sd0;
-            integ_n_q   <= 32'sd0;
+            integ_n_q   <= {INTEG_W{1'b0}};
             pi_raw_q    <= 34'sd0;
             pi_n_q      <= 32'sd0;
         end else begin
@@ -170,7 +188,7 @@ module frac_servo #(
             integ_raw_q <= integ + ($signed(KI[15:0]) * err_q);
             prop_q      <= $signed(KP[15:0]) * err_q;
             integ_n_q   <= integ_clamped;
-            pi_raw_q    <= integ_n_q + prop_q;
+            pi_raw_q    <= integ_term + prop_q;
             pi_n_q      <= pi_clamped;
         end
     end
@@ -178,13 +196,13 @@ module frac_servo #(
     always @(posedge clk) begin
         if (rst) begin
             upd_cnt <= 0;
-            integ   <= 32'sd0;
+            integ   <= {INTEG_W{1'b0}};
             pi_out  <= 32'sd0;
         end else if (!enable) begin
             // Hold step at nominal (zero adjustment) and reset
             // integrator so re-enable starts clean.
             upd_cnt <= 0;
-            integ   <= 32'sd0;
+            integ   <= {INTEG_W{1'b0}};
             pi_out  <= 32'sd0;
         end else begin
             upd_cnt <= upd_tick ? {DIV_W{1'b0}} : upd_cnt + 1'b1;

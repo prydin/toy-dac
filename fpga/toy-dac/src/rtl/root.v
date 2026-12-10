@@ -567,7 +567,7 @@ asrc #(
                                                    // samp_avail in [1, 193]. Setpoint=128 leaves ~64 samples
                                                    // of slack on either side for crystal drift before
                                                    // hitting a rail.
-    .SERVO_UPDATE_HZ(100),                         // pure-P loop, slew-limited; see frac_servo.v header
+    .SERVO_UPDATE_HZ(100),                         // PI loop, slew-limited; see frac_servo.v header
     .SERVO_ENABLE   (1),
     .STEP_NOMINAL   (STEP_NOMINAL_ASRC)
 ) asrc_inst (
