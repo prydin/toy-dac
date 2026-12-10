@@ -11,7 +11,6 @@ module top(
     input wire bclk,            // I2S bit clock
     input wire lrclk,           // I2S left-right clock
     input wire din,             // I2S serial data in
-    input wire bypass,          // A/B test: HIGH = bypass ASRC, clock samples directly from I2S
     input wire [1:0] btn,       // Push buttons
     output wire [3:0] led,      // LEDs for mode, clock/status, and dither indication
     inout  wire i2c_scl,        // I2C SCL (input only; no clock stretching)
@@ -39,14 +38,6 @@ parameter MODULATOR_ORDER = DSM_ORDER; // Get order from coefficient file
 // The IOB output flops still clock on sclk, preserving matched +/-
 // skew.
 parameter integer MODULATOR_RATE_DIV = 2;
-// Clamp clocked digital silence to exact zero before the ASRC/bypass mux.
-// The QA403 can leave low-level / stale LSB patterns while DATA appears
-// silent; those patterns produced a 3 kHz family at 48 kHz. Treat very
-// small received samples as silence and remove the lower-bit residue.
-// Threshold is 2^(32-20): about -120 dBFS, far below real program 
-// material but comfortably above stale-LSB residue.
-parameter integer I2S_SILENCE_CLAMP = 0; 
-parameter integer I2S_SILENCE_BITS  = 20;
 // Mute/reset the I2S audio path if LRCLK disappears. Without this,
 // rate_manager can remain in its last locked state forever because
 // rate_detect only produces updates on LRCLK edges.
@@ -87,7 +78,6 @@ localparam NUM_MODES = 4;
 // I2S signals
 wire signed [I2S_WORDLENGTH-1:0] i2s_left;
 wire signed [I2S_WORDLENGTH-1:0] i2s_right;
-wire input_active;
 wire left_valid;
 wire right_valid;
 // Legacy AXI-Stream backpressure from the (removed) FIR Compiler IP.
@@ -122,12 +112,9 @@ wire rst = ~mclk_locked;
 // Forward declarations for rate_manager outputs — referenced by LED
 // and debug assigns earlier in the file than the rate_manager
 // instantiation itself.
-wire [31:0] rm_inc_nominal;
-wire [31:0] rm_step_nominal;
 wire        rm_asrc_rst;
 wire        rm_mute;
 wire        rm_rate_locked;
-wire        rm_unsupported;
 wire [1:0]  rm_rate_code;
 wire signed [31:0] dds_data;
 reg         test_valid;
@@ -146,20 +133,10 @@ wire [7:0]  i2c_reg3_wdata;
 wire [7:0]  volume_target;
 wire        volume_update_toggle;
 
-// Forward declarations for asrc instance outputs / legacy diagnostic
-// aliases — referenced by recovered_clk / debug assigns below before
-// the asrc instance proper.
-wire        asrc_in_consumed;
+// ASRC diagnostics consumed by the control/status interface.
 wire signed [31:0] asrc_dbg_step_adj;
 wire [15:0]        asrc_dbg_servo_fifo_count;
 wire [15:0] asrc_samp_avail_l;
-wire        asrc_tick_l = asrc_in_consumed;
-wire signed [31:0] asrc_dbg_inc_adj = asrc_dbg_step_adj;   // legacy alias
-wire fifo_empty_l = (asrc_samp_avail_l == 16'd0);
-
-// Phase-shift port left tied off — the digital ASRC does the rate
-// matching, so mclk is held at its nominal frequency.
-wire ps_done_unused;
 
 // Explicit input buffer. The MMCM IP is configured with "No buffer"
 // on its input, so we instantiate the IBUF here.
@@ -193,10 +170,10 @@ reg [1:0] mode = MODE_I2S;
 reg dither_en = 1'b1;
 // New I2C-only control-register bits (0x03 bits 2/3/4). No physical
 // button drives these, so they only ever change on an I2C write.
-reg bypass_interp_ctrl = 1'b0;   // bit2: bypass upsample interp filter (stub, not yet wired)
+reg bypass_interp_ctrl = 1'b0;   // bit2: bypass ASRC and interpolation in I2S mode
 reg output_mute_ctrl   = 1'b0;   // bit3: force output pins low
 reg input_mute_ctrl    = 1'b0;   // bit4: force I2S input data to zero
-reg [1:0] input_atten_ctrl = 2'd0; // bits6:5: pre-ASRC attenuation, 0..3 dB
+reg [1:0] input_atten_ctrl = 2'd0; // bits6:5: pre-ASRC attenuation, 0/1/2/3.2 dB
 reg input_atten_toggle = 1'b0;   // flips on each write so sclk can capture bits 6:5 as a bus
 reg rz_ctrl            = 1'b0;   // bit7: return-to-zero output coding (diagnostic)
 always @(posedge mclk) begin
@@ -314,21 +291,18 @@ end
 wire bclk_rise_local = bclk_s2 & ~bclk_s3;
 
 reg [7:0] bclk_in_frame  = 8'd0;
-reg [7:0] last_frame_len = 8'd0;
 reg [7:0] frame_len_ref  = 8'd0;     // latched on first observed frame
 reg       frame_ref_set  = 1'b0;
 reg       anomaly_pulse  = 1'b0;
 always @(posedge sclk) begin
     if (prst) begin
         bclk_in_frame  <= 8'd0;
-        last_frame_len <= 8'd0;
         frame_len_ref  <= 8'd0;
         frame_ref_set  <= 1'b0;
         anomaly_pulse  <= 1'b0;
     end else begin
         anomaly_pulse <= 1'b0;
         if (lrclk_pos_edge_w) begin
-            last_frame_len <= bclk_in_frame;
             bclk_in_frame  <= 8'd0;
             if (!frame_ref_set && bclk_in_frame != 8'd0) begin
                 frame_len_ref <= bclk_in_frame;
@@ -369,7 +343,7 @@ clock main_clock (
     .psclk(mclk),               // PS port clocked by mclk
     .psen(1'b0),                // ASRC handles rate matching, no PS pulses
     .psincdec(1'b0),
-    .psdone(ps_done_unused)
+    .psdone()
 );
 
 // -- External clock ----
@@ -383,18 +357,8 @@ external_clock ext_clk_inst (
 );
 
 // ── I2S input ────────────────────────────────────────────────────
-// Runs on sclk. Its AXI-stream output goes two places:
-//   1. Into the legacy `interpolator100x` (Xilinx FIR Compiler IP)
-//      via the bypass-path `src_*` mux below. That IP uses proper
-//      AXI-Stream backpressure, so we MUST drive `i2s.*_ready` from
-//      the interpolator's `tready`. Tying ready high breaks the
-//      handshake and causes silent sample drops whenever the FIR
-//      core's input FIFO momentarily de-asserts ready (audible as
-//      random clicks in bypass mode).
-//   2. Into the new fractional ASRC (`asrc_inst`). That module wants
-//      a 1-cycle `sample_valid` pulse per new sample, NOT held tvalid.
-//      We derive that below from the AXI accept event
-//      (left_valid & output_ready_left), which is exactly 1 cycle wide.
+// Runs on sclk. The receiver supplies the fractional ASRC, or the DAC
+// directly when bypass is selected. Both ready inputs are tied high.
 
 // Runs on sclk (the selected external audio-family clock) — see
 // the pipeline clock comment above.
@@ -408,11 +372,9 @@ i2s #(
     .din(din),
     .out_left(i2s_left),
     .out_right(i2s_right),
-    .input_active(input_active),
+    .input_active(),
     .left_valid(left_valid),
     .right_valid(right_valid),
-    // Backpressure follows the legacy interpolator's AXI tready so
-    // its input FIFO never silently drops samples.
     .left_ready(output_ready_left),
     .right_ready(output_ready_right),
     .lrclk_pos_edge(lrclk_pos_edge_w)
@@ -443,7 +405,6 @@ flop_sync rate_lrclk_sync (
 );
 
 wire        rd_valid;
-wire [31:0] rd_window_period;
 wire [15:0] rd_period;
 
 rate_detect #(
@@ -454,13 +415,10 @@ rate_detect #(
     .lrclk_pos_edge(rate_lrclk_pos_edge),
     .dvalid        (1'b1),
     .rate_valid    (rd_valid),
-    .window_period (rd_window_period),
+    .window_period (),
     .period        (rd_period)
 );
 
-// FS_OUT_HZ left at its module default: rm_step_nominal/rm_inc_nominal
-// are legacy NCO-era outputs no longer consumed downstream now that
-// the pipeline derives its own family-independent STEP_NOMINAL_ASRC.
 rate_manager #(
     .MCLK_HZ         (MCLK_HZ),
     .MATCHES_REQUIRED(3),
@@ -470,12 +428,12 @@ rate_manager #(
     .rst         (rst),
     .rate_valid  (rd_valid),
     .period      (rd_period),
-    .inc_nominal (rm_inc_nominal),
-    .step_nominal(rm_step_nominal),
+    .inc_nominal (),
+    .step_nominal(),
     .asrc_rst    (rm_asrc_rst),
     .mute        (rm_mute),
     .rate_locked (rm_rate_locked),
-    .unsupported (rm_unsupported),
+    .unsupported (),
     .rate_code   (rm_rate_code)
 );
 
@@ -509,18 +467,10 @@ wire rm_asrc_rst_sclk = rm_asrc_rst_sync[1];
 wire        i2s_mode      = (mode_sclk == MODE_I2S);
 wire        dds_asrc_mode = (mode_sclk == MODE_DC);
 
-// ── A/B bypass switch ────────────────────────────────────────────
-// `bypass` is tied to 3.3V (HIGH) to enable A/B test mode: the ASRC
-// FIFOs and NCO are bypassed entirely, and I2S samples drive the
-// interpolator directly on their natural lrclk-paced valid strobes.
-// The interpolator output then drives the DAC directly (no output
-// FIFO rate-leveling). This gives a clean reference signal to compare
-// against the regenerated/rate-matched path.
-//
-// Synchronize the static-ish input through 2 FFs to sclk to avoid
-// metastability if it's toggled live.
+// CTRL bit 2 selects raw I2S samples instead of the ASRC and halfbands.
+// Synchronize the mclk-domain control to the sample clock.
 reg [1:0] bypass_sync = 2'b00;
-always @(posedge sclk) bypass_sync <= {bypass_sync[0], bypass};
+always @(posedge sclk) bypass_sync <= {bypass_sync[0], bypass_interp_ctrl};
 wire bypass_s = bypass_sync[1];
 wire bypass_active = i2s_mode & bypass_s;
 
@@ -555,36 +505,19 @@ wire        audio_mute    = i2s_mode ? ((~bypass_s & rm_mute_sclk) | ~i2s_clock_
 // banks, MAC engines and a PI servo on internal ring-buffer depth.
 // It emits stereo on a fixed sclk/ASRC_OUT_DIV grid (8 x Fs_nominal
 // exactly), bypassing the old NCO / AXI-loop / output-FIFO
-// chain entirely. The legacy `interpolator100x` path is kept alive
-// only for the bypass switch (A/B reference during bring-up).
-localparam integer FIFO_DEPTH = 64;       // legacy diagnostic only
-localparam integer FIFO_CW    = $clog2(FIFO_DEPTH+1);
-
+// chain entirely. The output mux can select raw I2S samples instead.
 wire signed [I2S_WORDLENGTH-1:0] dac_in_left_paced;
 wire signed [I2S_WORDLENGTH-1:0] dac_in_right_paced;
 wire dac_dv_left;
 wire dac_dv_right;
-// (asrc_in_consumed, asrc_dbg_step_adj, asrc_samp_avail_l declared
-// earlier as forward-decls for legacy-alias wires.)
 wire asrc_adjust;
 wire signed [15:0] asrc_dbg_error;
-wire [31:0]        asrc_dbg_step;
 wire [15:0]        asrc_samp_avail_r;
-// Remaining legacy diagnostic alias (depends on FIFO_CW/FIFO_DEPTH).
-wire [FIFO_CW-1:0] fifo_rd_count_l =
-    (asrc_samp_avail_l > FIFO_DEPTH[15:0]) ? FIFO_DEPTH[FIFO_CW-1:0]
-                                           : asrc_samp_avail_l[FIFO_CW-1:0];
-
-localparam signed [I2S_WORDLENGTH-1:0] I2S_SILENCE_POS =
-    32'sd1 <<< (I2S_WORDLENGTH - I2S_SILENCE_BITS);
-localparam signed [I2S_WORDLENGTH-1:0] I2S_SILENCE_NEG = -I2S_SILENCE_POS;
-wire i2s_left_silent  = (i2s_left  < I2S_SILENCE_POS) && (i2s_left  > I2S_SILENCE_NEG);
-wire i2s_right_silent = (i2s_right < I2S_SILENCE_POS) && (i2s_right > I2S_SILENCE_NEG);
 
 wire signed [I2S_WORDLENGTH-1:0] i2s_left_for_asrc  =
-    (((I2S_SILENCE_CLAMP != 0) && i2s_left_silent)  || input_mute_sclk) ? {I2S_WORDLENGTH{1'b0}} : i2s_left;
+    input_mute_sclk ? {I2S_WORDLENGTH{1'b0}} : i2s_left;
 wire signed [I2S_WORDLENGTH-1:0] i2s_right_for_asrc =
-    (((I2S_SILENCE_CLAMP != 0) && i2s_right_silent) || input_mute_sclk) ? {I2S_WORDLENGTH{1'b0}} : i2s_right;
+    input_mute_sclk ? {I2S_WORDLENGTH{1'b0}} : i2s_right;
 
 wire signed [I2S_WORDLENGTH-1:0] asrc_left_pre_atten =
     dds_asrc_mode ? dds_data : i2s_left_for_asrc;
@@ -650,8 +583,8 @@ asrc #(
 
     .dbg_samples_avail_l (asrc_samp_avail_l),
     .dbg_samples_avail_r (asrc_samp_avail_r),
-    .in_consumed         (asrc_in_consumed),
-    .dbg_step            (asrc_dbg_step),
+    .in_consumed         (),
+    .dbg_step            (),
     .dbg_servo_error     (asrc_dbg_error),
     .dbg_servo_step_adj  (asrc_dbg_step_adj),
     .dbg_servo_fifo_count (asrc_dbg_servo_fifo_count),
@@ -722,9 +655,6 @@ always @(posedge sclk) begin
     end
 end
 
-// ── DC test signal: 1/1000 of positive full-scale ──
-localparam signed [I2S_WORDLENGTH-1:0] DC_LEVEL = 32'sh7FFF_FFFF / 1000;
-
 // ── Source mux: select based on runtime mode ──
 reg signed [I2S_WORDLENGTH-1:0] src_left;
 reg signed [I2S_WORDLENGTH-1:0] src_right;
@@ -745,11 +675,7 @@ always @(*) begin
             src_valid_left  = 1'b0;
             src_valid_right = 1'b0;
         end
-        default: begin // MODE_I2S — the new fractional asrc owns the
-                       // DAC, so the legacy interpolator path stays
-                       // idle. In `bypass_active` the I2S receiver
-                       // drives the interpolator directly (A/B
-                       // reference path).
+        default: begin
             if (bypass_active) begin
                 src_left        = i2s_left;
                 src_right       = i2s_right;
@@ -777,6 +703,12 @@ registers #(
     .rst              (rst),
     .sclk             (sclk),
     .prst             (prst),
+    .family_sclk      (family_sclk),
+    .lrclk_pos_edge   (lrclk_pos_edge_w),
+    .input_left       (i2s_left),
+    .input_right      (i2s_right),
+    .input_left_valid (i2s_left_accept),
+    .input_right_valid(i2s_right_accept),
     .rate_locked      (rm_rate_locked),
     .rate_code        (rm_rate_code),
     .asrc_enable      (asrc_enable),
@@ -800,11 +732,6 @@ registers #(
     .volume_update_toggle(volume_update_toggle)
 );
 
-
-// (Legacy interpolator100x / FIR Compiler IP removed. The fractional
-//  `asrc` is now the sole interpolation path for MODE_I2S; the
-//  bypass switch routes raw I2S samples straight to the DAC instead
-//  of through the old 100x upsampler.)
 
 wire [31:0] dither1_raw;
 wire [31:0] dither2_raw;
@@ -840,11 +767,8 @@ wire dac_load_r;
 // DAC input/dvalid mux:
 //   MODE_I2S, bypass=0 : ASRC output
 //   MODE_I2S, bypass=1 : raw I2S samples (no resampling)
-//   MODE_DDS / MODE_DC : the source mux directly (the ASRC is
-//                        disabled in these modes, so its dvalid
-//                        never asserts and din_held would be stuck
-//                        at zero — must use src_valid_left/right
-//                        instead).
+//   MODE_DC            : DDS through ASRC
+//   MODE_DDS / MODE_OFF: the source mux directly
 wire i2s_path = (mode_sclk == MODE_I2S);
 wire asrc_path = i2s_path | dds_asrc_mode;
 wire signed [I2S_WORDLENGTH-1:0] dac_din_left  =

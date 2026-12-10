@@ -34,6 +34,42 @@ Internal test sources (silent, DC, 1 kHz DDS sine) and a bypass mode
 The DDS uses the selected audio oscillator family to produce 1 kHz at both
 22.5792 MHz and 24.576 MHz sample-pipeline clocks.
 
+CTRL register `0x03` bit 2 selects I²S ASRC bypass: `0` (default) uses
+the ASRC and halfband filters; `1` sends I²S samples directly through the
+volume control to the modulator, which holds each sample until the next.
+The Arduino `i` serial command toggles the bit. Use read-modify-write when
+changing CTRL, because writes replace all control bits. Bypass applies only
+to I²S mode; the DDS modes are unchanged. The ASRC continues running while
+its output is bypassed. Switching paths can click and bypass may introduce
+sample-timing artifacts and images; it is intended for comparison testing.
+
+The display's `Input` line estimates occupied input bit depth by OR-ing
+accepted, left-aligned I²S samples from both channels for one selected-clock
+second and finding the lowest bit that was ever set. It reports `-- bits`
+for silence, no input, a failed read, or until a complete window is available.
+This is an estimate of observed sample precision, not the I²S slot width or
+declared format: a signal may not exercise all bits in a window, while
+processing or dither can activate low bits. The current I²S receiver forces
+its output bit 0 to zero, so activity at bit 1 is displayed as 32 bits but
+31-bit and 32-bit input cannot be distinguished; activity only at bit 0
+cannot be detected. The measurement uses samples before input mute and
+attenuation and is independent of the selected output mode.
+I²C register `0x11` exposes the estimate (0 = unknown, 1–30 or 32 = bits).
+
+The incoming LRCLK frequency remains available through I²C in whole Hz,
+measured against the selected clock-board oscillator. The FPGA counts rising
+edges over 22,579,200 selected-clock cycles for the 44.1 kHz family or
+24,576,000 cycles for the 48 kHz family. The result has 1 Hz counting
+resolution (including boundary quantization) and inherits the oscillator's
+frequency error. It updates once per measurement window, is zero until the
+first complete window after a clock switch, and becomes zero after a full
+window without LRCLK edges. It measures the input even in DDS or bypass modes.
+
+I²C registers `0x0D`–`0x10` expose the unsigned count, least significant
+byte first. Read `0x0D` first to capture a snapshot, then read `0x0E`,
+`0x0F`, and `0x10`; the single-byte interface does not auto-increment.
+This keeps a multi-byte read coherent even when a new measurement arrives.
+
 The current build is surpassing 90 dB SNR. The remaining distortion is
 mainly the second and third harmonics (H2 and H3), which we believe are
 related to the DAC's switching output. Extensive listening tests have found
@@ -258,8 +294,8 @@ python -m unittest discover -s scripts -p test_interpolation_filter.py -v
 
 CTRL register `0x03` bits 6:5 attenuate the signal before the fractional
 ASRC and halfband interpolators: `0` = 0 dB (power-on default and exact
-pass-through), `1` = -1 dB, `2` = -2 dB, `3` = -3 dB. It applies to I2S
-input and to the DDS-through-ASRC diagnostic; interpolation bypass and the
+pass-through), `1` = -1 dB, `2` = -2 dB, `3` = -3.2 dB. It applies to I2S
+input and to the DDS-through-ASRC diagnostic; ASRC bypass and the
 direct DDS path do not pass through the filters and are not attenuated. The
 gain is not restored later, so maximum output level drops by the selected
 amount. A change takes effect immediately, without a ramp, and may click.

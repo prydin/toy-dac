@@ -15,7 +15,7 @@ constexpr time_t kBounceGuardDuration = 200; // in milliseconds
 // IO pins
 constexpr uint8_t kVolumeKnobPinA = 3;
 constexpr uint8_t kVolumeKnobPinB = 4;
-constexpr uint8_t kDitherButtonPin = 1;
+constexpr uint8_t kAttnButtonPin = 1;
 
 constexpr uint8_t kMinVolume = 0;
 constexpr uint8_t kMaxVolume = 255;
@@ -33,6 +33,7 @@ constexpr uint8_t kDACAdjustmentRegister1 = 7;
 constexpr uint8_t kDACAdjustmentRegister2 = 8;
 constexpr uint8_t kDACAdjustmentRegister3 = 9;
 constexpr uint8_t kDACVolumetRegister = 12;
+constexpr uint8_t kDACInputBitsRegister = 17;
 
 
 // Control bits for the DAC
@@ -57,6 +58,7 @@ AcceleratedRotaryEncoder volumeKnob(kVolumeKnobPinA, kVolumeKnobPinB); // Pins 1
 struct alignas(4) UserSettings
 {
     float volume;
+    uint8_t attenuation;
     bool ditherEnabled;
     bool inhibitInterpolation;
 };
@@ -74,17 +76,27 @@ struct DACStatus
     float volume;
     int32_t asrcAdjustment;
     int16_t asrcError;
+    uint8_t inputBits;
+    uint8_t attenuation;
+    bool inputBitsValid;
 };
 
 LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, kLcdRows);
 
 UserSettings userSettings;
 
-OneButton ditherButton(kDitherButtonPin , true); // Pin 3, active low
+OneButton attnButton(kAttnButtonPin , true); // Pin 1, active low
 bool settingsDirty = true;
 
 // Increments locally with no I2C involved, isolates Arduino-side bugs from bus/DAC issues.
 uint16_t debugCounter = 0;
+
+// Print attenuation setting on the LCD based on the control bits in the DAC
+void printAttenuation(const uint8_t att)
+{
+    lcd.setCursor(12, 1);
+    lcd.print("Att: " + String(att) + "dB");
+}
 
 void printVolume(const float volume)
 {
@@ -92,24 +104,11 @@ void printVolume(const float volume)
     lcd.print(String(-volume, 0) + "dB  ");
 }
 
-void printDither(const bool ditherEnabled)
-{
-    lcd.setCursor(0, 0);
-    lcd.print("Dit: " + String(ditherEnabled ? "On " : "Off"));
-}
-
-void printInhibitInterpolation(const bool inhibitInterpolation)
-{
-    lcd.setCursor(10, 0);
-    lcd.print("FIR: " + String(inhibitInterpolation ? "Off" : "On "));
-}
-
 // Quick update of user control settings to be used when quickly reflecting changes on the LCD
 // without having to query the DAC over I2C.
 void printUserSettings(const UserSettings &settings)
 {
-    printDither(settings.ditherEnabled);
-    printInhibitInterpolation(settings.inhibitInterpolation);
+    printAttenuation(settings.attenuation);
     printVolume(settings.volume);
 }
 
@@ -117,10 +116,16 @@ void printUserSettings(const UserSettings &settings)
 void printDACStatus(const DACStatus &status)
 {
     printUserSettings(userSettings);
-    lcd.setCursor(0, 1); 
+    lcd.setCursor(0, 0); 
     lcd.print((status.rateLocked ? String(status.fs, 1) : "--.-") + "kHz");
-    lcd.setCursor(10, 1);
+    lcd.setCursor(14, 0); 
+    String inputBits = "-- bit";
+    if (status.inputBitsValid && status.inputBits > 0 && status.inputBits <= 32)
+        inputBits = String(status.inputBits) + " bit";
+    lcd.print(inputBits);
+    lcd.setCursor(0, 1);
     lcd.print("FIFO: " + String(status.fifoFullness) + "% ");
+    lcd.setCursor(0, 2);
 }
 
 bool readDACRegister(uint8_t reg, uint8_t &value)
@@ -134,6 +139,7 @@ bool readDACRegister(uint8_t reg, uint8_t &value)
     }
     if (Wire.requestFrom(kDACdAddress, (uint8_t)1) != 1)
     {
+        Serial.printf("Failed to request DAC reg %02X\n", reg);
         return false;
     }
     if (Wire.available() == 1)
@@ -169,12 +175,13 @@ void readDACStatus(DACStatus &status)
     if (readDACRegister(0, fsByte))
     {
         status.fs = fsByte & 0x80 ? 48.0 * float(fsByte & 0x7) : 44.1 * float(fsByte & 0x7);
+        status.rateLocked = fsByte != 0;
     }
     if(readDACRegister(1, fifoByte)) {
         status.fifoFullness = fifoByte / 255.0 * 100;
     }
     
-    status.rateLocked = fsByte != 0;
+    status.inputBitsValid = readDACRegister(kDACInputBitsRegister, status.inputBits);
     
     if(readDACRegister(kDACControlRegister, controlByte)) { 
         status.ditherEnabled = (controlByte & (1 << kDACControlDither)) != 0;
@@ -201,6 +208,9 @@ void readDACStatus(DACStatus &status)
         status.asrcError = (uint16_t(asrcError0) ) |
                            (uint16_t(asrcError1) << 8);
     }
+    if(readDACRegister(kDACControlRegister, controlByte)) {
+        status.attenuation = (controlByte & kDACControlAttenuationMask) >> kDACControlAttenuation;
+    }
 }
 
 void updateDACControl(uint8_t controlValue, uint8_t updateMask)
@@ -222,7 +232,13 @@ void setVolume(uint8_t volume)
 void setDither(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlDither) : 0, 1 << kDACControlDither);
-    printDither(enable);
+}
+
+void setAttenuation(uint8_t attenuation)
+{
+    attenuation &= 0x03;
+    updateDACControl(attenuation << kDACControlAttenuation, kDACControlAttenuationMask);
+    printAttenuation(attenuation);
 }
 
 void setTestTone(bool enable)
@@ -234,7 +250,7 @@ void setTestTone(bool enable)
 void setInhibitInterpolation(bool enable)
 {
     updateDACControl(enable ? (1 << kDACControlInhibitInterpolation) : 0, 1 << kDACControlInhibitInterpolation);
-    printInhibitInterpolation(enable);
+
 }
 
 void setInputMute(bool enable)
@@ -260,7 +276,7 @@ void processSerialCommand()
         return;
     }
     if (command != 'n' && command != 'a' && command != 'd' && command != 'i') {
-        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither, i: toggle interpolation inhibit.");
+        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither, i: toggle ASRC bypass.");
         return;
     }
 
@@ -297,22 +313,24 @@ void processSerialCommand()
     case 'n':
         Serial.println((controlValue & (1 << kDACControlNRZ)) ? "NRZ: on" : "NRZ: off");
         break;
-    case 'a':
-        Serial.printf("Attenuation: %u dB\n",
-                      static_cast<unsigned int>((controlValue & kDACControlAttenuationMask) >>
-                                                kDACControlAttenuation));
+    case 'a': {
+        const uint8_t attenuation = (controlValue & kDACControlAttenuationMask) >>
+                                    kDACControlAttenuation;
+        if (attenuation == 3)
+            Serial.println("Attenuation: 3.2 dB");
+        else
+            Serial.printf("Attenuation: %u dB\n", static_cast<unsigned int>(attenuation));
         break;
+    }
     case 'd':
         userSettings.ditherEnabled = (controlValue & (1 << kDACControlDither)) != 0;
-        printDither(userSettings.ditherEnabled);
         settingsDirty = true;
         Serial.println(userSettings.ditherEnabled ? "Dither: on" : "Dither: off");
         break;
     case 'i':
         userSettings.inhibitInterpolation = (controlValue & (1 << kDACControlInhibitInterpolation)) != 0;
-        printInhibitInterpolation(userSettings.inhibitInterpolation);
         settingsDirty = true;
-        Serial.println(userSettings.inhibitInterpolation ? "Interpolation inhibit: on" : "Interpolation inhibit: off");
+        Serial.println(userSettings.inhibitInterpolation ? "ASRC bypass: on" : "ASRC bypass: off");
         break;
     }
 }
@@ -375,17 +393,17 @@ void setup()
         userSettings.ditherEnabled = false; // Default value for dither
         userSettings.volume = kDefaultVolume;
     } else if (!(userSettings.volume >= kMinVolume && userSettings.volume <= kMaxVolume)) {
-        Serial.println("Invalid EEPROM volume; using default");
+          Serial.println("Invalid EEPROM volume; using default");
         userSettings.volume = kDefaultVolume;
     }
     // Rotary encoder pins
     pinMode(kVolumeKnobPinA, INPUT);
     pinMode(kVolumeKnobPinB, INPUT); 
-    pinMode(kDitherButtonPin, INPUT); 
+    pinMode(kAttnButtonPin, INPUT_PULLUP); 
 
-    ditherButton.attachClick([]() {
-        userSettings.ditherEnabled = !userSettings.ditherEnabled;
-        setDither(userSettings.ditherEnabled);
+    attnButton.attachClick([]() {
+        userSettings.attenuation = (userSettings.attenuation + 1) % 4; // Cycle through 0, 1, 2, 3
+        setAttenuation(userSettings.attenuation);
         settingsDirty = true;
     });
 
@@ -395,12 +413,12 @@ void setup()
     volumeKnob.setMinPosition(kMinVolume);
     volumeKnob.setPosition(restoredVolume);
 
-    setDither(userSettings.ditherEnabled);
+    setDither(true); // We lack a button for this, so always enable dither
     setVolume(restoredVolume);
     setOutputMute(false);
     userSettings.inhibitInterpolation = false;
     setInhibitInterpolation(userSettings.inhibitInterpolation);
-    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0-3 dB), d: toggle dither, i: toggle interpolation inhibit.");
+    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0, 1, 2, 3.2 dB), d: toggle dither, i: toggle ASRC bypass.");
 }
 
 void loop()
@@ -419,7 +437,7 @@ void loop()
     */
 
     // Tick the controls
-    ditherButton.tick();
+    attnButton.tick();
     volumeKnob.tick();
     processSerialCommand();
 

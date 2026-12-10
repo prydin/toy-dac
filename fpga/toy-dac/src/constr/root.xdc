@@ -20,8 +20,10 @@ create_clock -period 40.690 -name ext_clk2_pin -waveform {0.000 20.345} [get_por
 # (unrelated clocks) and very slow to route around. sclk_bridge.v is
 # the only crossing point between mclk and sclk, and it's built from
 # 2-FF synchronizers / an async-assert reset bridge, not timed paths.
+# -include_generated_clocks pulls in mclk_out (MMCM output from sys_clk);
+# without it the mclk<->sclk synchronizer inputs are timed as if synchronous.
 set_clock_groups -asynchronous \
-    -group [get_clocks sys_clk_pin] \
+    -group [get_clocks -include_generated_clocks sys_clk_pin] \
     -group [get_clocks ext_clk1_pin] \
     -group [get_clocks ext_clk2_pin]
 
@@ -71,10 +73,6 @@ set_property -dict {PACKAGE_PIN M3 IOSTANDARD LVCMOS33} [get_ports din]
 
 #set_property -dict {PACKAGE_PIN N2 IOSTANDARD LVCMOS33} [get_ports pio4]
 #set_property -dict {PACKAGE_PIN M2 IOSTANDARD LVCMOS33} [get_ports pio5]
-# pio6 (P3) — A/B test bypass switch. Tie to 3V3 to bypass ASRC and clock
-# samples directly through from I2S. Pull-down on the FPGA so it defaults
-# to the regenerated/rate-matched path when the pin is left floating.
-set_property -dict {PACKAGE_PIN P3 IOSTANDARD LVCMOS33 PULLDOWN TRUE} [get_ports bypass]
 #set_property -dict {PACKAGE_PIN N3 IOSTANDARD LVCMOS33} [get_ports pio7]
 #set_property -dict {PACKAGE_PIN P1 IOSTANDARD LVCMOS33} [get_ports pio8]
 #set_property -dict {PACKAGE_PIN N1 IOSTANDARD LVCMOS33} [get_ports pio9]
@@ -135,4 +133,3 @@ set_multicycle_path -hold  3 -from $dac_slow_from -to $dac_slow_to
 
 
 # set_input_delay -clock [get_clocks -of_objects [get_pins clocks/inst/mmcm_adv_inst/CLKOUT1]] 15.000 [get_ports {pio1 pio2 pio3 pio4 pio5 pio6 pio7 pio8 pio9 pio16 pio17 pio18 pio19 pio20}]
-

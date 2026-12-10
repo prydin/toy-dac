@@ -19,7 +19,7 @@ module rz_output_tb;
         .clk(clk), .ext_clk1(osc44 & en44), .ext_clk2(osc48 & en48),
         .ext_clk1_enable(en44), .ext_clk2_enable(en48),
         .dac_out_l(l), .dac_out_ln(ln), .dac_out_r(r), .dac_out_rn(rn),
-        .bclk(1'b0), .lrclk(1'b0), .din(1'b0), .bypass(1'b0),
+        .bclk(1'b0), .lrclk(1'b0), .din(1'b0),
         .btn(2'b00), .led(led), .i2c_scl(scl), .i2c_sda(sda)
     );
 

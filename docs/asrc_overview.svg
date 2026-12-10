@@ -1,0 +1,206 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1010" font-family="Inter, Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <marker id="aD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/></marker>
+    <marker id="aC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d6fb8"/></marker>
+    <marker id="aK" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c2620a"/></marker>
+    <style>
+      .t  { font-size:26px; font-weight:700; }
+      .st { font-size:15px; fill:#57606a; }
+      .h  { font-size:16px; font-weight:700; }
+      .s  { font-size:13.5px; fill:#424a53; }
+      .sm { font-size:12.5px; fill:#57606a; }
+      .lc { font-size:13px; fill:#1d6fb8; font-weight:600; }
+      .lk { font-size:13px; fill:#c2620a; font-weight:600; }
+      .ld { font-size:13px; fill:#1f2328; font-weight:600; }
+      .box  { fill:#ffffff; stroke:#1f2328; stroke-width:1.5; rx:10; }
+      .clk  { fill:#eaf3fc; stroke:#1d6fb8; stroke-width:1.5; rx:10; }
+      .ctl  { fill:#fdf1e4; stroke:#c2620a; stroke-width:1.5; rx:10; }
+      .gry  { fill:#f3f4f6; stroke:#8c959f; stroke-width:1.2; rx:10; stroke-dasharray:5 4; }
+      .wD { stroke:#1f2328; stroke-width:2.2; fill:none; }
+      .wC { stroke:#1d6fb8; stroke-width:2;   fill:none; }
+      .wK { stroke:#c2620a; stroke-width:2;   fill:none; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1500" height="1010" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="48" class="t">toy-dac ASRC: re-timing incoming audio onto the DAC's own clock</text>
+  <text x="40" y="74" class="st">One channel shown. Left and right share the clocks, the servo and the step, so they always stay in lockstep.</text>
+
+  <!-- ============ CLOCK ROW ============ -->
+  <!-- Audio source -->
+  <rect x="40" y="110" width="230" height="110" class="box"/>
+  <text x="155" y="140" class="h" text-anchor="middle">Audio source</text>
+  <text x="155" y="164" class="s" text-anchor="middle">computer, streamer…</text>
+  <text x="155" y="184" class="s" text-anchor="middle">runs on its own clock,</text>
+  <text x="155" y="203" class="s" text-anchor="middle">which we don't control</text>
+
+  <!-- Rate detector -->
+  <rect x="330" y="110" width="270" height="110" class="ctl"/>
+  <text x="465" y="140" class="h" text-anchor="middle">Rate detector</text>
+  <text x="465" y="164" class="s" text-anchor="middle">times the incoming LRCLK and</text>
+  <text x="465" y="184" class="s" text-anchor="middle">decides: 44.1 kHz or 48 kHz family</text>
+  <text x="465" y="206" class="sm" text-anchor="middle">(runs off the FPGA board's 12 MHz crystal)</text>
+  <path d="M270,165 L322,165" class="wC" marker-end="url(#aC)"/>
+  <text x="296" y="155" class="lc" text-anchor="middle">LRCLK</text>
+
+  <!-- Daughter board -->
+  <rect x="660" y="96" width="330" height="140" class="clk" style="fill:#f5f9fe"/>
+  <text x="825" y="118" class="h" text-anchor="middle">Clock daughter board</text>
+  <rect x="680" y="130" width="290" height="44" class="clk"/>
+  <text x="825" y="150" class="ld" text-anchor="middle">22.5792 MHz oscillator</text>
+  <text x="825" y="167" class="sm" text-anchor="middle">= 512 × 44.1 kHz</text>
+  <rect x="680" y="182" width="290" height="44" class="clk"/>
+  <text x="825" y="202" class="ld" text-anchor="middle">24.576 MHz oscillator</text>
+  <text x="825" y="219" class="sm" text-anchor="middle">= 512 × 48 kHz</text>
+
+  <!-- Selector -->
+  <path d="M1040,120 L1130,140 L1130,206 L1040,226 Z" fill="#eaf3fc" stroke="#1d6fb8" stroke-width="1.5"/>
+  <text x="1083" y="170" class="ld" text-anchor="middle">pick</text>
+  <text x="1083" y="187" class="ld" text-anchor="middle">one</text>
+  <path d="M970,152 L1036,152" class="wC" marker-end="url(#aC)"/>
+  <path d="M970,204 L1036,204" class="wC" marker-end="url(#aC)"/>
+
+  <!-- Rate detector -> selector (choice) -->
+  <path d="M465,220 L465,262 L1085,262 L1085,226" class="wK" marker-end="url(#aK)"/>
+  <text x="790" y="256" class="lk" text-anchor="middle">which family (coarse correction #1)</text>
+
+  <!-- Sample clock -->
+  <rect x="1190" y="118" width="270" height="110" class="clk"/>
+  <text x="1325" y="146" class="h" text-anchor="middle" fill="#1d6fb8">Sample clock</text>
+  <text x="1325" y="170" class="s" text-anchor="middle">22.5792 or 24.576 MHz</text>
+  <text x="1325" y="190" class="s" text-anchor="middle">clocks everything in the</text>
+  <text x="1325" y="209" class="s" text-anchor="middle">shaded area below</text>
+  <path d="M1130,173 L1182,173" class="wC" marker-end="url(#aC)"/>
+
+  <!-- ============ SAMPLE-CLOCK DOMAIN ============ -->
+  <rect x="20" y="300" width="1460" height="520" rx="14" fill="#f7fafd" stroke="#1d6fb8" stroke-width="1.2" stroke-dasharray="7 5"/>
+  <text x="180" y="326" class="lc">Everything in here runs on the sample clock</text>
+  <path d="M1325,228 L1325,296" class="wC" marker-end="url(#aC)"/>
+
+  <!-- I2S receiver -->
+  <path d="M155,220 L155,372" class="wD" marker-end="url(#aD)"/>
+  <text x="165" y="262" class="ld">I²S audio</text>
+  <text x="165" y="279" class="sm">(source's timing)</text>
+  <rect x="40" y="380" width="190" height="110" class="box"/>
+  <text x="135" y="412" class="h" text-anchor="middle">I²S receiver</text>
+  <text x="135" y="436" class="s" text-anchor="middle">unpacks samples,</text>
+  <text x="135" y="455" class="s" text-anchor="middle">re-syncs them to</text>
+  <text x="135" y="474" class="s" text-anchor="middle">the sample clock</text>
+
+  <!-- FIFO -->
+  <rect x="280" y="360" width="300" height="150" class="box"/>
+  <text x="430" y="388" class="h" text-anchor="middle">FIFO (256-sample ring buffer)</text>
+  <!-- cells: 16 drawn, 8 filled to show "half full" -->
+  <g>
+    <rect x="300" y="402" width="260" height="30" fill="#ffffff" stroke="#8c959f"/>
+    <rect x="300" y="402" width="130" height="30" fill="#cfe3f6"/>
+    <path d="M316.25,402 v30 M332.5,402 v30 M348.75,402 v30 M365,402 v30 M381.25,402 v30 M397.5,402 v30 M413.75,402 v30 M430,402 v30 M446.25,402 v30 M462.5,402 v30 M478.75,402 v30 M495,402 v30 M511.25,402 v30 M527.5,402 v30 M543.75,402 v30" stroke="#b6bec7" stroke-width="1"/>
+    <path d="M430,396 v42" stroke="#c2620a" stroke-width="2" stroke-dasharray="3 2"/>
+    <text x="430" y="451" class="lk" text-anchor="middle">target: half full (128)</text>
+  </g>
+  <text x="430" y="474" class="s" text-anchor="middle">filled at the source's rate,</text>
+  <text x="430" y="493" class="s" text-anchor="middle">emptied at our rate</text>
+  <path d="M230,435 L272,435" class="wD" marker-end="url(#aD)"/>
+
+  <!-- FIR interpolator -->
+  <rect x="640" y="360" width="300" height="150" class="box"/>
+  <text x="790" y="388" class="h" text-anchor="middle">FIR interpolator</text>
+  <text x="790" y="413" class="s" text-anchor="middle">64-tap low-pass filter, stored as</text>
+  <text x="790" y="432" class="s" text-anchor="middle">256 versions shifted in time.</text>
+  <text x="790" y="455" class="s" text-anchor="middle">Blends the two nearest versions,</text>
+  <text x="790" y="474" class="s" text-anchor="middle">then computes one output sample</text>
+  <text x="790" y="493" class="s" text-anchor="middle">from the 64 newest input samples</text>
+  <path d="M580,435 L632,435" class="wD" marker-end="url(#aD)"/>
+  <text x="606" y="425" class="sm" text-anchor="middle">64</text>
+
+  <!-- Output grid -->
+  <rect x="1000" y="375" width="200" height="120" class="box"/>
+  <text x="1100" y="405" class="h" text-anchor="middle">Re-timed audio</text>
+  <text x="1100" y="430" class="s" text-anchor="middle">8 × the input rate,</text>
+  <text x="1100" y="449" class="s" text-anchor="middle">352.8 or 384 kHz,</text>
+  <text x="1100" y="468" class="s" text-anchor="middle">locked to the</text>
+  <text x="1100" y="485" class="s" text-anchor="middle">sample clock</text>
+  <path d="M940,435 L992,435" class="wD" marker-end="url(#aD)"/>
+
+  <!-- After the ASRC -->
+  <rect x="1240" y="360" width="220" height="150" class="gry"/>
+  <text x="1350" y="384" class="sm" text-anchor="middle" font-style="italic">after the ASRC</text>
+  <text x="1350" y="410" class="ld" text-anchor="middle">3 × halfband filters</text>
+  <text x="1350" y="428" class="sm" text-anchor="middle">each doubles the rate → 64 × Fs</text>
+  <path d="M1350,438 L1350,456" stroke="#8c959f" stroke-width="1.5" marker-end="url(#aD)"/>
+  <text x="1350" y="478" class="ld" text-anchor="middle">ΔΣ modulator</text>
+  <text x="1350" y="496" class="sm" text-anchor="middle">→ 1-bit output pins</text>
+  <path d="M1200,435 L1232,435" class="wD" marker-end="url(#aD)"/>
+
+  <!-- ============ CONTROL ROW ============ -->
+  <!-- Servo -->
+  <rect x="280" y="610" width="300" height="140" class="ctl"/>
+  <text x="430" y="638" class="h" text-anchor="middle">Fill-level servo</text>
+  <text x="430" y="662" class="s" text-anchor="middle">every 10 ms: compares the fill</text>
+  <text x="430" y="681" class="s" text-anchor="middle">level with 128 and nudges the step</text>
+  <text x="430" y="700" class="s" text-anchor="middle">up (too full) or down (too empty),</text>
+  <text x="430" y="719" class="s" text-anchor="middle">ramping smoothly to avoid clicks</text>
+  <text x="430" y="740" class="sm" text-anchor="middle">absorbs crystal drift (parts per million)</text>
+  <path d="M400,510 L400,602" class="wK" marker-end="url(#aK)"/>
+  <text x="392" y="560" class="lk" text-anchor="end">fill level</text>
+
+  <!-- Phase accumulator -->
+  <rect x="640" y="600" width="300" height="190" class="ctl"/>
+  <!-- split bar at top so the arrows leave cleanly -->
+  <rect x="660" y="614" width="78" height="34" fill="#ffffff" stroke="#c2620a"/>
+  <rect x="738" y="614" width="82" height="34" fill="#ffffff" stroke="#c2620a"/>
+  <rect x="820" y="614" width="100" height="34" fill="#ffffff" stroke="#c2620a"/>
+  <text x="699" y="629" class="sm" text-anchor="middle">whole</text>
+  <text x="699" y="643" class="sm" text-anchor="middle">samples</text>
+  <text x="779" y="629" class="sm" text-anchor="middle">phase</text>
+  <text x="779" y="643" class="sm" text-anchor="middle">1 of 256</text>
+  <text x="870" y="629" class="sm" text-anchor="middle">blend</text>
+  <text x="870" y="643" class="sm" text-anchor="middle">16 bits</text>
+  <text x="699" y="666" class="sm" text-anchor="middle" font-weight="700">coarse</text>
+  <path d="M742,654 L742,660 L916,660 L916,654" fill="none" stroke="#57606a" stroke-width="1"/>
+  <text x="829" y="674" class="sm" text-anchor="middle" font-weight="700">fine</text>
+  <text x="790" y="702" class="h" text-anchor="middle">Phase accumulator</text>
+  <text x="790" y="725" class="s" text-anchor="middle">our position in the input stream;</text>
+  <text x="790" y="744" class="s" text-anchor="middle">each tick it adds the step</text>
+  <text x="790" y="763" class="s" text-anchor="middle">(nominally 1/8 of an input sample)</text>
+
+  <!-- servo -> accumulator -->
+  <path d="M580,680 L632,680" class="wK" marker-end="url(#aK)"/>
+  <text x="606" y="670" class="lk" text-anchor="middle">step</text>
+
+  <!-- whole samples -> FIFO read position (coarse) -->
+  <path d="M699,614 L699,560 L500,560 L500,518" class="wK" marker-end="url(#aK)"/>
+  <text x="590" y="550" class="lk" text-anchor="middle">move to next sample</text>
+
+  <!-- phase + blend -> FIR (fine) -->
+  <path d="M830,614 L830,518" class="wK" marker-end="url(#aK)"/>
+  <text x="840" y="560" class="lk">which version +</text>
+  <text x="840" y="577" class="lk">how much blend</text>
+
+  <!-- Output tick -->
+  <rect x="1000" y="620" width="200" height="120" class="clk"/>
+  <text x="1100" y="648" class="h" text-anchor="middle" fill="#1d6fb8">Output tick</text>
+  <text x="1100" y="672" class="s" text-anchor="middle">sample clock ÷ 64</text>
+  <text x="1100" y="691" class="s" text-anchor="middle">= exactly 8 × 44.1 kHz</text>
+  <text x="1100" y="710" class="s" text-anchor="middle">or 8 × 48 kHz</text>
+  <text x="1100" y="729" class="sm" text-anchor="middle">fixed, never adjusted</text>
+  <path d="M1000,680 L948,680" class="wC" marker-end="url(#aC)"/>
+  <text x="974" y="670" class="lc" text-anchor="middle">tick</text>
+  <path d="M1100,620 L1100,503" class="wC" marker-end="url(#aC)"/>
+  <text x="1108" y="565" class="lc">one output</text>
+  <text x="1108" y="582" class="lc">per tick</text>
+
+  <!-- ============ LEGEND / SUMMARY ============ -->
+  <text x="40" y="860" class="h">How the timing difference is removed, from biggest to smallest</text>
+  <circle cx="52" cy="890" r="11" fill="#c2620a"/><text x="52" y="895" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+  <text x="72" y="887" class="ld">Pick the oscillator family.</text>
+  <text x="72" y="906" class="s">44.1 kHz and 48 kHz differ by about 9%. Choosing the matching oscillator makes the output tick exactly 8 × the nominal input rate.</text>
+  <circle cx="52" cy="935" r="11" fill="#c2620a"/><text x="52" y="940" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+  <text x="72" y="932" class="ld">Track the source's actual clock.</text>
+  <text x="72" y="951" class="s">Two crystals never agree exactly. The servo watches the FIFO and trims the step so we read samples exactly as fast as the source sends them.</text>
+  <circle cx="52" cy="980" r="11" fill="#c2620a"/><text x="52" y="985" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+  <text x="72" y="977" class="ld">Land each output sample at the right moment.</text>
+  <text x="72" y="996" class="s">Output ticks fall between input samples. The accumulator's fraction picks the filter version that computes the waveform at exactly that point in time.</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpjZGQ5OWZhYS1lMGE3LTQzMWEtYjExMC0yNTA1MGQ2YmZkZWUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPWLL8wPE6zpv2dGK+3dZcwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowNjliMWFmMi0zODZkLTQ3OTAtODRjNy1lODY1MGE1OTI1ZjlscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoFEr4h4VlI/MBlqGp2+W5oQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggu2nm4owbHk6sNAuvDPEpGQnYFZsBIXRlrFjOykeXAg+kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaOqAgvENWiDbykQyzr5VFDUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIA991la4SPU+4PDXCKFyzVVcQv8ubLV7qkOfPLtRt96bZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTZzZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmNkZDk5ZmFhLWUwYTctNDMxYS1iMTEwLTI1MDUwZDZiZmRlZS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjExZDA1MmEyLTk5MjAtNDJkMi1iMjJlLTM2ODkxNDkwZjVjYnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCC7aebijBseTqw0C68M8SkZCdgVmwEhdGWsWM7KR5cCD6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg1Vo8Q8Zbz/HWGJRhE40pT7hM4H8CYKFNZ8HQ9OQxUzyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggEadSHYtE2wIty8hN294EKB3+kJPMKhUE3FSl5Q44ZIN0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQPgBN1S1j2jdDyvVGqlNX5/YD671yViEnnTD/8Q1gAU+byv5UzgV+2ciM16w5ykTz9wgrA9yRICvAD5/UCeq2SQ=</c2pa:manifest></metadata></svg>

@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 `default_nettype none
 
-// Fixed pre-filter headroom attenuator (0, 1, 2 or 3 dB).
+// Fixed pre-filter headroom attenuator (0, 1, 2 or 3.2 dB).
 //
 // The attenuation code is written in another clock domain. It is held stable
 // by the writer and accompanied by a toggle that changes whenever the code is
@@ -58,7 +58,7 @@ module input_attenuator #(
         case (atten)
             2'd1:    gain_q23 = 24'd7476355;   // -1 dB
             2'd2:    gain_q23 = 24'd6663308;   // -2 dB
-            2'd3:    gain_q23 = 24'd5938680;   // -3 dB
+            2'd3:    gain_q23 = 24'd5803499;   // -3.2 dB
             default: gain_q23 = 24'd8388608;   //  0 dB (unused, bypassed)
         endcase
     end

@@ -3,7 +3,7 @@
 // I2C DAC register map
 // ====================
 // This block implements the FPGA-side, addressable I2C register map for the
-// DAC control/status interface. It is exposed on the 7-bit address 0x50.
+// DAC control/status interface. It is exposed on the 7-bit address 0x60.
 //
 // Protocol:
 //   - single-byte register pointer, no auto-increment
@@ -36,11 +36,11 @@
 // Register 0x03 — CTRL (RW)
 //   Bit 0: dither enable (same as btn[1]/dither_en)
 //   Bit 1: test-tone mode selection (0 = MODE_I2S, 1 = MODE_DDS)
-//   Bit 2: bypass interpolation control (stored, currently unused by datapath)
+//   Bit 2: I2S ASRC and interpolation bypass (0 = enabled, 1 = bypassed)
 //   Bit 3: output mute control (forces DAC output pins low)
 //   Bit 4: input mute control (forces I2S input samples to zero before ASRC)
 //   Bits 6:5: input attenuation before the ASRC/interpolation filters,
-//             0 = 0 dB (default), 1 = -1 dB, 2 = -2 dB, 3 = -3 dB. Provides
+//             0 = 0 dB (default), 1 = -1 dB, 2 = -2 dB, 3 = -3.2 dB. Provides
 //             headroom for inter-sample overshoot; not compensated later.
 //   Bit 7: return-to-zero output coding (diagnostic, default 0 = NRZ). Each
 //          modulator bit drives P=bit/N=~bit for one sclk, then both legs low
@@ -67,17 +67,36 @@
 //   Attenuation in 0.5 dB steps: 0x00 = 0 dB, 0x01 = -0.5 dB, ...,
 //   0xFE = -127 dB, and 0xFF = mute. One value controls both channels.
 //
+// Register 0x0D..0x10 — INPUT_RATE_HZ (RO)
+//   Unsigned 32-bit little-endian count of LRCLK rising edges in one
+//   selected-clock second. Read 0x0D first to latch a coherent snapshot,
+//   then read 0x0E, 0x0F and 0x10. Zero means no edges or not yet valid.
+//   The result is relative to the selected oscillator, with 1 Hz
+//   quantization and oscillator accuracy; it is not an absolute standard.
+//
+// Register 0x11 — INPUT_BITS (RO)
+//   Observed left-aligned PCM precision, 1..30 or 32; zero means no
+//   nonzero samples or no complete measurement. 32 denotes activity at
+//   bit 1; the receiver forces bit 0 to zero, so 31 and 32 are indistinguishable.
+//
 // Notes:
 //   - This interface uses the open-drain SDA line and does not clock-stretch.
 //   - The slave is intentionally a minimal protocol implementation: no
 //     auto-increment, no multiple-byte burst reads, and no slave clock stretch.
 module registers #(
-    parameter integer SCLK_HZ_NOM = 22_579_200
+    parameter integer SCLK_HZ_NOM = 22_579_200,
+    parameter integer SCLK_HZ_48 = 24_576_000
 )(
     input  wire        mclk,
     input  wire        rst,
     input  wire        sclk,
     input  wire        prst,
+    input  wire        family_sclk,
+    input  wire        lrclk_pos_edge,
+    input  wire [31:0] input_left,
+    input  wire [31:0] input_right,
+    input  wire        input_left_valid,
+    input  wire        input_right_valid,
     input  wire        rate_locked,
     input  wire [1:0]  rate_code,
     input  wire        asrc_enable,
@@ -112,6 +131,104 @@ module registers #(
             2'd2:    i2c_reg0_rate = 8'h81;
             default: i2c_reg0_rate = 8'h00;
         endcase
+    end
+
+    // Hold each completed count stable until the mclk domain acknowledges
+    // its toggle. Reset discards a partial interval on a clock switch.
+    localparam integer RATE_WINDOW_MAX =
+        (SCLK_HZ_NOM > SCLK_HZ_48) ? SCLK_HZ_NOM : SCLK_HZ_48;
+    localparam integer RATE_WINDOW_W = $clog2(RATE_WINDOW_MAX + 1);
+    reg [RATE_WINDOW_W-1:0] rate_window = 0;
+    reg [31:0] rate_edges = 0;
+    reg [31:0] rate_mailbox = 0;
+    reg [31:0] input_bits_seen = 0;
+    reg [5:0] input_bits_mailbox = 0;
+    wire [31:0] current_input_bits =
+        (input_left_valid ? input_left : 32'd0) |
+        (input_right_valid ? input_right : 32'd0);
+    wire [31:0] completed_input_bits = input_bits_seen | current_input_bits;
+
+    function [5:0] observed_bits(input [31:0] bits_seen);
+        integer bit_index;
+        begin
+            observed_bits = 0;
+            for (bit_index = 31; bit_index >= 1; bit_index = bit_index - 1)
+                if (bits_seen[bit_index])
+                    observed_bits = 32 - bit_index;
+            if (bits_seen[1])
+                observed_bits = 32;
+        end
+    endfunction
+    reg rate_request = 0;
+    reg rate_ack = 0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] rate_ack_sync = 0;
+    wire [RATE_WINDOW_W-1:0] rate_window_limit =
+        family_sclk ? SCLK_HZ_48 - 1 : SCLK_HZ_NOM - 1;
+    always @(posedge sclk) begin
+        if (prst) begin
+            rate_window   <= 0;
+            rate_edges    <= 0;
+            rate_mailbox  <= 0;
+            input_bits_seen <= 0;
+            input_bits_mailbox <= 0;
+            rate_request  <= 0;
+            rate_ack_sync <= 0;
+        end else begin
+            rate_ack_sync <= {rate_ack_sync[0], rate_ack};
+            if (rate_window == rate_window_limit) begin
+                rate_window <= 0;
+                rate_edges <= 0;
+                input_bits_seen <= 0;
+                if (rate_request == rate_ack_sync[1]) begin
+                    rate_mailbox <= rate_edges + {31'd0, lrclk_pos_edge};
+                    input_bits_mailbox <= observed_bits(completed_input_bits);
+                    rate_request <= ~rate_request;
+                end
+            end else begin
+                rate_window <= rate_window + 1'b1;
+                input_bits_seen <= completed_input_bits;
+                if (lrclk_pos_edge)
+                    rate_edges <= rate_edges + 1'b1;
+            end
+        end
+    end
+
+    (* ASYNC_REG = "TRUE" *) reg [1:0] rate_reset_sync = 2'b11;
+    always @(posedge mclk or posedge prst) begin
+        if (prst)
+            rate_reset_sync <= 2'b11;
+        else
+            rate_reset_sync <= {rate_reset_sync[0], 1'b0};
+    end
+    (* ASYNC_REG = "TRUE" *) reg [2:0] rate_request_sync = 0;
+    (* ASYNC_REG = "TRUE" *) reg [31:0] rate_mailbox_meta = 0;
+    (* ASYNC_REG = "TRUE" *) reg [31:0] rate_mailbox_sync = 0;
+    (* ASYNC_REG = "TRUE" *) reg [5:0] input_bits_meta = 0;
+    (* ASYNC_REG = "TRUE" *) reg [5:0] input_bits_sync = 0;
+    reg [31:0] input_rate_mclk = 0;
+    reg [5:0] input_bits_mclk = 0;
+    always @(posedge mclk) begin
+        if (rst || rate_reset_sync[1]) begin
+            rate_request_sync <= 0;
+            rate_mailbox_meta <= 0;
+            rate_mailbox_sync <= 0;
+            input_bits_meta <= 0;
+            input_bits_sync <= 0;
+            rate_ack <= 0;
+            input_rate_mclk <= 0;
+            input_bits_mclk <= 0;
+        end else begin
+            rate_mailbox_meta <= rate_mailbox;
+            rate_mailbox_sync <= rate_mailbox_meta;
+            input_bits_meta <= input_bits_mailbox;
+            input_bits_sync <= input_bits_meta;
+            rate_request_sync <= {rate_request_sync[1:0], rate_request};
+            if (rate_request_sync[2] != rate_ack) begin
+                input_rate_mclk <= rate_mailbox_sync;
+                input_bits_mclk <= input_bits_sync;
+                rate_ack <= rate_request_sync[2];
+            end
+        end
     end
 
     // 0x01 is a polling value, so synchronize the changing sclk bus per bit.
@@ -210,6 +327,8 @@ module registers #(
         .reg10_rdata(i2c_reg10_servo_fifo_count_lo),
         .reg11_rdata(i2c_reg11_servo_fifo_count_hi),
         .reg12_rdata(volume_target),
+        .input_rate_rdata(input_rate_mclk),
+        .input_bits_rdata({2'b00, input_bits_mclk}),
         .reg3_wdata(i2c_reg3_wdata),
         .reg3_wr   (i2c_reg3_wr),
         .reg12_wdata(i2c_reg12_wdata),

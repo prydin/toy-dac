@@ -6,8 +6,8 @@
 // Minimal I2C-bus target: 7-bit address, single-byte register
 // pointer, single-byte read/write data, no auto-increment (a
 // multi-byte read/write just re-reads/re-writes the same register).
-// Only registers 0x00–0x03 exist; 0x00-0x02 are read-only, 0x03 is
-// read/write. Never stretches the clock (scl_oe is left tied off).
+// Registers 0x00–0x11 exist; 0x03 and 0x0C are read/write, and the
+// remainder are read-only. Never stretches the clock.
 //
 // scl/sda are open-drain: `*_oe` = 1 drives the line low, 0 releases
 // it (external pull-ups, or the bus master, hold it high).
@@ -36,6 +36,8 @@ module i2c_slave #(
     input  wire [7:0]  reg10_rdata, // 0x0A servo FIFO count low byte
     input  wire [7:0]  reg11_rdata, // 0x0B servo FIFO count high byte
     input  wire [7:0]  reg12_rdata, // 0x0C volume attenuation (RW)
+    input  wire [31:0] input_rate_rdata, // 0x0D..0x10 input rate (RO)
+    input  wire [7:0] input_bits_rdata, // 0x11 observed input precision (RO)
     output reg  [7:0]  reg3_wdata = 8'd0,
     output reg         reg3_wr    = 1'b0,  // 1-cycle pulse on write to 0x03
     output reg  [7:0]  reg12_wdata = 8'd0,
@@ -58,6 +60,7 @@ module i2c_slave #(
     reg [7:0] shreg_out = 8'd0;
     reg [7:0] reg_ptr   = 8'd0;
     reg       ack_high_seen = 1'b0;
+    reg [31:0] input_rate_snapshot = 0;
 
     // 3-deep synchronizer: [1] is the metastability-safe "now" sample,
     // [2] is the previous cycle's sample, used for edge/condition detect.
@@ -95,13 +98,16 @@ module i2c_slave #(
             8'd10:   reg_rdata_mux = reg10_rdata;
             8'd11:   reg_rdata_mux = reg11_rdata;
             8'd12:   reg_rdata_mux = reg12_rdata;
+            8'd13:   reg_rdata_mux = input_rate_rdata[7:0];
+            8'd14:   reg_rdata_mux = input_rate_snapshot[15:8];
+            8'd15:   reg_rdata_mux = input_rate_snapshot[23:16];
+            8'd16:   reg_rdata_mux = input_rate_snapshot[31:24];
+            8'd17:   reg_rdata_mux = input_bits_rdata;
             default: reg_rdata_mux = 8'hFF;
         endcase
     endfunction
 
     wire reg_ptr_writable = (reg_ptr == 8'd3) || (reg_ptr == 8'd12);
-    wire [7:0] reg_ptr_rdata = reg_rdata_mux(reg_ptr);
-
     always @(posedge clk) begin
         reg3_wr  <= 1'b0;
         reg12_wr <= 1'b0;
@@ -110,6 +116,7 @@ module i2c_slave #(
             bit_cnt   <= 4'd0;
             sda_drive <= 1'b0;
             reg_ptr   <= 8'd0;
+            input_rate_snapshot <= 0;
             ack_high_seen <= 1'b0;
         end else if (stop_cond) begin
             state     <= S_IDLE;
@@ -147,7 +154,9 @@ module i2c_slave #(
                                 // Drive the first bit now: the per-bit update
                                 // in S_RD only fires on the *next* scl_fall.
                                 shreg_out <= reg_rdata_mux(reg_ptr);
-                                sda_drive <= ~reg_ptr_rdata[7];
+                                if (reg_ptr == 8'd13)
+                                    input_rate_snapshot <= input_rate_rdata;
+                                sda_drive <= (reg_rdata_mux(reg_ptr) & 8'h80) == 0;
                                 state     <= S_RD;
                             end else begin
                                 state <= S_REGPTR;
@@ -177,9 +186,9 @@ module i2c_slave #(
                             ack_high_seen <= 1'b0;
                             reg_ptr       <= shreg_in;
                             bit_cnt       <= 4'd0;
-                            state         <= (shreg_in > 8'd12) ? S_IDLE : S_WR;
+                            state         <= (shreg_in > 8'd17) ? S_IDLE : S_WR;
                         end else begin
-                            sda_drive <= (shreg_in <= 8'd12);
+                            sda_drive <= (shreg_in <= 8'd17);
                         end
                     end
                     if (scl_rise)

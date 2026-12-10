@@ -3,7 +3,7 @@
 
 // Focused check of the pre-ASRC headroom attenuator:
 //   - 0 dB is an exact pass-through
-//   - 1/2/3 dB match round-half-up(x * Q23 gain) for edge and random values
+//   - 1/2/3.2 dB match round-half-up(x * Q23 gain) for edge and random values
 //   - |out| <= |in| (no overflow at either rail)
 //   - code changes cross from an unrelated clock without the sclk side ever
 //     adopting a code that was not written
@@ -43,7 +43,7 @@ module input_attenuator_tb;
         case (code)
             2'd1: gain_of = 24'd7476355;
             2'd2: gain_of = 24'd6663308;
-            2'd3: gain_of = 24'd5938680;
+            2'd3: gain_of = 24'd5803499;
             default: gain_of = 24'd8388608;
         endcase
     endfunction
@@ -119,6 +119,7 @@ module input_attenuator_tb;
     end
 
     integer c, i;
+    integer expected_gain;
 
     initial begin
         $display("=== input_attenuator_tb ===");
@@ -132,6 +133,13 @@ module input_attenuator_tb;
         end
 
         for (c = 0; c < 4; c = c + 1) begin
+            expected_gain = $rtoi($pow(10.0, -((c == 3) ? 3.2 : c) / 20.0)
+                                  * 8388608.0 + 0.5);
+            if (gain_of(c[1:0]) != expected_gain) begin
+                $display("FAIL code %0d gain=%0d expected=%0d",
+                         c, gain_of(c[1:0]), expected_gain);
+                failures = failures + 1;
+            end
             written[c] = 1'b1;
             write_code(c[1:0]);
             wait_code(c[1:0]);
