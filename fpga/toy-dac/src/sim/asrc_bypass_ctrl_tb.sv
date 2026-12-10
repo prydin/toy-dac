@@ -49,7 +49,7 @@ module asrc_bypass_ctrl_tb;
     task write_ctrl(input [7:0] value);
         begin
             start_bus;
-            send_byte(8'ha0);
+            send_byte(8'hc0);
             send_byte(8'h03);
             send_byte(value);
             stop_bus;
@@ -61,10 +61,10 @@ module asrc_bypass_ctrl_tb;
         integer bit_index;
         begin
             start_bus;
-            send_byte(8'ha0);
+            send_byte(8'hc0);
             send_byte(8'h03);
             start_bus;
-            send_byte(8'ha1);
+            send_byte(8'hc1);
             for (bit_index = 7; bit_index >= 0; bit_index = bit_index - 1) begin
                 sda_low = 0; #500;
                 scl_low = 0; #500; value[bit_index] = sda;

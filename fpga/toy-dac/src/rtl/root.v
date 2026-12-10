@@ -203,9 +203,15 @@ always @(posedge mclk) begin
 
         // I2C write to control register 0x03 — last-writer-wins against
         // the buttons for the bits they share (dither/mode).
+        // Bit 1 reads back as (mode == MODE_DDS), so a read-modify-write
+        // of other bits writes back 0 while in DC or OFF mode. Only act
+        // on bit 1 when it differs from that readback: setting it selects
+        // DDS, clearing it from DDS selects I2S, and otherwise the
+        // button-selected mode (DC/OFF) is kept.
         if (i2c_reg3_wr) begin
             dither_en          <= i2c_reg3_wdata[0];
-            mode               <= i2c_reg3_wdata[1] ? MODE_DDS : MODE_I2S;
+            if (i2c_reg3_wdata[1] != (mode == MODE_DDS))
+                mode           <= i2c_reg3_wdata[1] ? MODE_DDS : MODE_I2S;
             bypass_interp_ctrl <= i2c_reg3_wdata[2];
             output_mute_ctrl   <= i2c_reg3_wdata[3];
             input_mute_ctrl    <= i2c_reg3_wdata[4];
@@ -219,19 +225,34 @@ end
 // LEDs: [1:0] = mode, [2] = mclk_locked, [3] = dither enabled.
 assign led = {dither_en, mclk_locked, mode};
 
-// mode / dither_en are housekeeping state (button-driven, mclk
-// domain) consumed by pipeline muxes on sclk. They only change on
-// rare manual button presses, so a plain 2-FF sync per bit is
-// acceptable — worst case is one extra sclk cycle of the old value,
-// no different in kind from any manual mode switch causing a blip.
-reg [1:0] mode_sync = MODE_I2S, mode_sclk_r = MODE_I2S;
+// mode crosses to sclk as a 2-bit bus. Synchronizing each bit on its
+// own can show a value that was never set for one sclk (DDS 01 -> DC 10
+// can pass through 00 = I2S or 11 = OFF), which would pulse the ASRC
+// reset or the output mute. Instead, mode_mclk follows mode and flips
+// mode_toggle whenever it changes; sclk copies mode_mclk once the toggle
+// edge has come through a synchronizer, by which time the bus is stable.
+// Mode changes come from debounced buttons or I2C writes, so they are
+// always far apart compared with the few clocks this takes.
+reg [1:0] mode_mclk   = MODE_I2S;
+reg       mode_toggle = 1'b0;
+always @(posedge mclk) begin
+    if (mode != mode_mclk) begin
+        mode_mclk   <= mode;
+        mode_toggle <= ~mode_toggle;
+    end
+end
+(* ASYNC_REG = "TRUE" *) reg [2:0] mode_toggle_sync = 3'b000;
+reg [1:0] mode_sclk_r = MODE_I2S;
 always @(posedge sclk) begin
-    mode_sync   <= mode;
-    mode_sclk_r <= mode_sync;
+    mode_toggle_sync <= {mode_toggle_sync[1:0], mode_toggle};
+    if (mode_toggle_sync[2] != mode_toggle_sync[1])
+        mode_sclk_r <= mode_mclk;
 end
 wire [1:0] mode_sclk = mode_sclk_r;
 
-reg dither_en_sync = 1'b1, dither_en_sclk_r = 1'b1;
+// dither_en is a single bit, so a plain 2-FF synchronizer is enough.
+
+(* ASYNC_REG = "TRUE" *) reg dither_en_sync = 1'b1, dither_en_sclk_r = 1'b1;
 always @(posedge sclk) begin
     dither_en_sync   <= dither_en;
     dither_en_sclk_r <= dither_en_sync;

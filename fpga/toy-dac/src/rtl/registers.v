@@ -35,7 +35,10 @@
 //
 // Register 0x03 — CTRL (RW)
 //   Bit 0: dither enable (same as btn[1]/dither_en)
-//   Bit 1: test-tone mode selection (0 = MODE_I2S, 1 = MODE_DDS)
+//   Bit 1: test-tone mode. Reads 1 in MODE_DDS, else 0. Writing 1 selects
+//          MODE_DDS; writing 0 while in MODE_DDS selects MODE_I2S; writing
+//          the value it reads leaves the mode alone, so DC/OFF modes set by
+//          the button survive a read-modify-write of the other bits.
 //   Bit 2: I2S ASRC and interpolation bypass (0 = enabled, 1 = bypassed)
 //   Bit 3: output mute control (forces DAC output pins low)
 //   Bit 4: input mute control (forces I2S input samples to zero before ASRC)
