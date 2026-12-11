@@ -71,6 +71,13 @@ module dac #(
     // 27 MHz modulation/output-toggle rate so slower downstream
     // reference-switching buffers (74LVC2G34) can settle fully each bit.
     parameter integer RATE_DIV       = 1,
+    // Overload guard. If the last integrator's magnitude reaches
+    // 2^OVL_LOG2 FS the loop is treated as unstable and all integrators
+    // are cleared on the next modulator tick. A stable loop keeps
+    // |σ_{N-1}| below ~2 FS (scripts/dsm_model.py), so 8 FS (OVL_LOG2=3)
+    // only trips on real overload, before the STATE_INT_BITS guard band
+    // can wrap. Set OVL_LOG2 >= STATE_INT_BITS to disable.
+    parameter integer OVL_LOG2       = 3,
     // Coefficient arrays (signed Q-format above). Default all-zero;
     // module synthesises Pascal weights internally when ORDER∈{1,2}
     // and DSM_A[0]==0.
@@ -261,6 +268,21 @@ endgenerate
 
 assign bit_load = mod_en;
 
+// ── Overload guard ─────────────────────────────────────────────────────
+// |σ_{N-1}| >= 2^OVL_LOG2 FS ⇔ the bits from the sign down to weight
+// 2^OVL_LOG2 are not all equal (approximately; exact for positive values).
+localparam integer OVL_MSB = STATE_W - 1;
+localparam integer OVL_LSB = STATE_FRAC + OVL_LOG2;
+wire overload;
+generate
+    if (OVL_LOG2 >= STATE_INT_BITS) begin : g_no_ovl
+        assign overload = 1'b0;
+    end else begin : g_ovl
+        wire [OVL_MSB-OVL_LSB:0] top = sigma[ORDER-1][OVL_MSB:OVL_LSB];
+        assign overload = ~((&top) | ~(|top));
+    end
+endgenerate
+
 // ── State register & output ────────────────────────────────────────────
 always @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -278,7 +300,7 @@ always @(posedge clk or posedge rst) begin
             dither1_held <= dither1;
             dither2_held <= dither2;
             for (iv = 0; iv < ORDER; iv = iv + 1)
-                sigma[iv] <= sigma_next[iv];
+                sigma[iv] <= overload ? '0 : sigma_next[iv];
             dout <= q_bit;
         end
     end

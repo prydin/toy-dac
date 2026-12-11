@@ -38,6 +38,15 @@ parameter MODULATOR_ORDER = DSM_ORDER; // Get order from coefficient file
 // The IOB output flops still clock on sclk, preserving matched +/-
 // skew.
 parameter integer MODULATOR_RATE_DIV = 2;
+// Modulator input (STF) gain relative to the synthesised b1, in percent.
+// The synthesised b1 maps digital full scale to 0.5 of the output swing;
+// 130 maps it to 0.65 (+2.3 dB output level and SNR against noise that
+// does not scale with the signal: jitter, rail noise, ISI). The model
+// stays stable at full-scale DC, 20 Hz-20 kHz sines and a full-scale
+// square wave at 130 %, and fails at 160 %. 100 restores the old level.
+parameter integer MODULATOR_STF_GAIN_PCT = 130;
+localparam signed [DSM_COEFF_W-1:0] MODULATOR_B1 =
+    (DSM_B[0] * MODULATOR_STF_GAIN_PCT + 50) / 100;
 // Mute/reset the I2S audio path if LRCLK disappears. Without this,
 // rate_manager can remain in its last locked state forever because
 // rate_detect only produces updates on LRCLK edges.
@@ -825,7 +834,7 @@ dac #(
     .RATE_DIV(MODULATOR_RATE_DIV),
     .DSM_A(DSM_A),
     .DSM_C(DSM_C),
-    .DSM_B1(DSM_B[0]),
+    .DSM_B1(MODULATOR_B1),
     .DSM_G(DSM_G)
 ) dac_left (
     .clk(sclk),
@@ -848,7 +857,7 @@ dac #(
     .RATE_DIV(MODULATOR_RATE_DIV),
     .DSM_A(DSM_A),
     .DSM_C(DSM_C),
-    .DSM_B1(DSM_B[0]),
+    .DSM_B1(MODULATOR_B1),
     .DSM_G(DSM_G)
 ) dac_right (
     .clk(sclk),
