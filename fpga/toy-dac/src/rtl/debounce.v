@@ -10,7 +10,7 @@
 // switches) is filtered out cleanly.
 
 module debounce #(
-    parameter CLK_FREQ = 108_000_000,
+    parameter CLK_FREQ = 54_000_000,   // root.v passes MCLK_HZ
     parameter DEBOUNCE_MS = 20
 )(
     input  wire clk,

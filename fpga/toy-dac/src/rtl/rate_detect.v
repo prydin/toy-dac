@@ -68,3 +68,5 @@ always @(posedge clk or posedge rst) begin
 end
 
 endmodule
+
+`default_nettype wire

@@ -1,13 +1,13 @@
 module top(
     input wire clk,             // 12MHz clock from crystal
-    output wire dac_out_l,      // DAC delta/sigma out (+)
-    output wire dac_out_r,      // Main clock output for debugging
-    output wire dac_out_ln,     // DAC delta/sigma out (−), complement of dac_out_l
-    output wire dac_out_rn,     // Complement of dac_out_r
-    output wire debug1,         // Debug output 
+    output wire dac_out_l,      // left DAC delta/sigma out (+)
+    output wire dac_out_r,      // right DAC delta/sigma out (+)
+    output wire dac_out_ln,     // left DAC delta/sigma out (−), complement of dac_out_l
+    output wire dac_out_rn,     // right DAC delta/sigma out (−), complement of dac_out_r
+    output wire debug1,         // ASRC servo-adjust pulse (see "Debug pins" below)
     output wire debug2,         // Unused debug output, held low
-    output wire debug3,         // Debug output
-    output wire debug4,         // Debug output
+    output wire debug3,         // I2S frame-size anomaly
+    output wire debug4,         // I2S near-zero left sample
     input wire bclk,            // I2S bit clock
     input wire lrclk,           // I2S left-right clock
     input wire din,             // I2S serial data in
@@ -68,11 +68,11 @@ localparam [31:0]  STEP_NOMINAL_ASRC = 32'h2000_0000;  // round(2^32/8)
 
 // ── Mode selector: btn[0] cycles through four signal sources ──
 // Mode 0 = I2S, Mode 1 = direct DDS 1 kHz test tone,
-// Mode 2 = DDS through ASRC diagnostic, Mode 3 = Off (0V)
-localparam MODE_I2S  = 2'd0;
-localparam MODE_DDS  = 2'd1;
-localparam MODE_DC   = 2'd2;
-localparam MODE_OFF  = 2'd3;
+// Mode 2 = DDS tone through the ASRC (diagnostic), Mode 3 = Off (0V)
+localparam MODE_I2S       = 2'd0;
+localparam MODE_DDS       = 2'd1;
+localparam MODE_DDS_ASRC  = 2'd2;
+localparam MODE_OFF       = 2'd3;
 localparam NUM_MODES = 4;
 
 // I2S signals
@@ -80,12 +80,6 @@ wire signed [I2S_WORDLENGTH-1:0] i2s_left;
 wire signed [I2S_WORDLENGTH-1:0] i2s_right;
 wire left_valid;
 wire right_valid;
-// Legacy AXI-Stream backpressure from the (removed) FIR Compiler IP.
-// The new fractional `asrc` has its own input ring buffer and never
-// stalls the producer, and the DDS sample-rate pacer is also always
-// ready, so we tie these high.
-wire output_ready_left  = 1'b1;
-wire output_ready_right = 1'b1;
 
 // ── Clock ────────────────────────────────────────────────────────
 // mclk: 54 MHz from the onboard MMCM, drives housekeeping only
@@ -119,8 +113,8 @@ wire [1:0]  rm_rate_code;
 wire signed [31:0] dds_data;
 reg         test_valid;
 // Forward decl: 1-cycle pulse on each accepted I2S left sample.
-// Defined later (= left_valid & output_ready_left); referenced by
-// the debug-pin block above the i2s instantiation.
+// Defined later (= left_valid); referenced by the debug-pin block
+// above the i2s instantiation.
 wire        i2s_left_accept;
 // Forward decl: 1-mclk pulse on lrclk rising edge from the I2S receiver's
 // internal synchronizer; referenced by the frame-integrity probe below.
@@ -176,6 +170,8 @@ reg input_mute_ctrl    = 1'b0;   // bit4: force I2S input data to zero
 reg [1:0] input_atten_ctrl = 2'd0; // bits6:5: pre-ASRC attenuation, 0/1/2/3.2 dB
 reg input_atten_toggle = 1'b0;   // flips on each write so sclk can capture bits 6:5 as a bus
 reg rz_ctrl            = 1'b0;   // bit7: return-to-zero output coding (diagnostic)
+reg rst_q              = 1'b1;   // rst delayed one mclk
+always @(posedge mclk) rst_q <= rst;
 always @(posedge mclk) begin
     if (rst) begin
         btn0_prev          <= 0;
@@ -186,9 +182,13 @@ always @(posedge mclk) begin
         output_mute_ctrl   <= 1'b0;
         input_mute_ctrl    <= 1'b0;
         input_atten_ctrl   <= 2'd0;
-        input_atten_toggle <= ~input_atten_toggle;
         rz_ctrl            <= 1'b0;
     end else begin
+        // One toggle after reset so the attenuator picks up the reset
+        // value (0 dB). It used to flip every cycle during reset, which
+        // left the parity, and so whether it was captured, to chance.
+        if (rst_q)
+            input_atten_toggle <= ~input_atten_toggle;
         btn0_prev <= btn0_db;
         btn1_prev <= btn1_db;
         // Rising edge of debounced button
@@ -259,21 +259,22 @@ always @(posedge sclk) begin
 end
 wire dither_en_sclk = dither_en_sclk_r;
 
-reg output_mute_sync = 1'b0, output_mute_sclk_r = 1'b0;
+// Single-bit control levels from mclk: 2-FF synchronizers.
+(* ASYNC_REG = "TRUE" *) reg output_mute_sync = 1'b0, output_mute_sclk_r = 1'b0;
 always @(posedge sclk) begin
     output_mute_sync   <= output_mute_ctrl;
     output_mute_sclk_r <= output_mute_sync;
 end
 wire output_mute_sclk = output_mute_sclk_r;
 
-reg input_mute_sync = 1'b0, input_mute_sclk_r = 1'b0;
+(* ASYNC_REG = "TRUE" *) reg input_mute_sync = 1'b0, input_mute_sclk_r = 1'b0;
 always @(posedge sclk) begin
     input_mute_sync   <= input_mute_ctrl;
     input_mute_sclk_r <= input_mute_sync;
 end
 wire input_mute_sclk = input_mute_sclk_r;
 
-reg rz_sync = 1'b0, rz_sclk_r = 1'b0;
+(* ASYNC_REG = "TRUE" *) reg rz_sync = 1'b0, rz_sclk_r = 1'b0;
 always @(posedge sclk) begin
     rz_sync   <= rz_ctrl;
     rz_sclk_r <= rz_sync;
@@ -351,11 +352,9 @@ assign debug4 = i2s_left_accept &&
                 (i2s_left[I2S_WORDLENGTH-1 -: 24] == 24'd0 ||
                  i2s_left[I2S_WORDLENGTH-1 -: 24] == 24'hFFFFFF);
 
-// ── Sink-domain clock (phase-shifted by soft_pll) ────────────────
-// mclk with dynamic phase shift enabled. psclk is tied to mclk
-// itself, which is supported by the 7-series MMCM (psen/psincdec are
-// sampled on psclk; soft_pll lives on mclk so this keeps everything in
-// one domain).
+// ── Housekeeping clock (mclk) ───────────────────────────────────
+// 12 MHz crystal → MMCM → 54 MHz. The MMCM's dynamic phase-shift port
+// is unused (psen tied low).
 clock main_clock (
     .mclk(mclk),                // output mclk (54 MHz)
     .reset(1'b0),               // PLL starts freely; rst is derived from locked
@@ -378,11 +377,11 @@ external_clock ext_clk_inst (
 );
 
 // ── I2S input ────────────────────────────────────────────────────
-// Runs on sclk. The receiver supplies the fractional ASRC, or the DAC
-// directly when bypass is selected. Both ready inputs are tied high.
-
-// Runs on sclk (the selected external audio-family clock) — see
-// the pipeline clock comment above.
+// Runs on sclk (the selected external audio-family clock). The
+// receiver supplies the fractional ASRC, or the DAC directly when
+// bypass is selected. Nothing downstream ever stalls (the ASRC has
+// its own ring buffer), so both ready inputs are tied high and each
+// valid is a 1-cycle pulse.
 i2s #(
     .WORDLENGTH(I2S_WORDLENGTH)
 ) i2s_inst (
@@ -396,14 +395,14 @@ i2s #(
     .input_active(),
     .left_valid(left_valid),
     .right_valid(right_valid),
-    .left_ready(output_ready_left),
-    .right_ready(output_ready_right),
+    .left_ready(1'b1),
+    .right_ready(1'b1),
     .lrclk_pos_edge(lrclk_pos_edge_w)
 );
 
-// 1-cycle AXI "sample accepted" pulses for the new fractional ASRC.
-assign i2s_left_accept  = left_valid  & output_ready_left;
-wire   i2s_right_accept = right_valid & output_ready_right;
+// 1-cycle "sample accepted" pulses (ready is always high).
+assign i2s_left_accept  = left_valid;
+wire   i2s_right_accept = right_valid;
 
 // ── Rate detection & management (mclk domain, housekeeping) ────
 // rate_detect needs its own tap on the raw lrclk pin, independent
@@ -449,8 +448,6 @@ rate_manager #(
     .rst         (rst),
     .rate_valid  (rd_valid),
     .period      (rd_period),
-    .inc_nominal (),
-    .step_nominal(),
     .asrc_rst    (rm_asrc_rst),
     .mute        (rm_mute),
     .rate_locked (rm_rate_locked),
@@ -475,22 +472,22 @@ sclk_bridge #(
 // rm_mute / rm_asrc_rst are computed on mclk and only change on
 // debounced (ms-scale) rate-lock transitions, so a 2-FF sync per
 // bit into sclk is sufficient.
-reg [1:0] rm_mute_sync = 2'b11;
+(* ASYNC_REG = "TRUE" *) reg [1:0] rm_mute_sync = 2'b11;
 always @(posedge sclk) rm_mute_sync <= {rm_mute_sync[0], rm_mute};
 wire rm_mute_sclk = rm_mute_sync[1];
 
-reg [1:0] rm_asrc_rst_sync = 2'b11;
+(* ASYNC_REG = "TRUE" *) reg [1:0] rm_asrc_rst_sync = 2'b11;
 always @(posedge sclk) rm_asrc_rst_sync <= {rm_asrc_rst_sync[0], rm_asrc_rst};
 wire rm_asrc_rst_sclk = rm_asrc_rst_sync[1];
 
 // sclk-domain mode decode (mode_sclk is the synchronized copy of the
 // button-driven `mode` register).
 wire        i2s_mode      = (mode_sclk == MODE_I2S);
-wire        dds_asrc_mode = (mode_sclk == MODE_DC);
+wire        dds_asrc_mode = (mode_sclk == MODE_DDS_ASRC);
 
 // CTRL bit 2 selects raw I2S samples instead of the ASRC and halfbands.
 // Synchronize the mclk-domain control to the sample clock.
-reg [1:0] bypass_sync = 2'b00;
+(* ASYNC_REG = "TRUE" *) reg [1:0] bypass_sync = 2'b00;
 always @(posedge sclk) bypass_sync <= {bypass_sync[0], bypass_interp_ctrl};
 wire bypass_s = bypass_sync[1];
 wire bypass_active = i2s_mode & bypass_s;
@@ -516,22 +513,20 @@ wire i2s_clock_alive = (i2s_clock_timeout_cnt < I2S_CLOCK_TIMEOUT_CYCLES);
 // this the buffer fill is far off the setpoint on return to I2S.
 wire        asrc_rst_in   = prst | ~(i2s_mode | dds_asrc_mode) |
                             (i2s_mode & (rm_asrc_rst_sclk | ~i2s_clock_alive));
-// Both families give the same Fs_in/Fs_out ratio (SAMPLE_DIV=512,
-// ASRC_OUT_DIV=64 -> 1/8 exactly), so one STEP_NOMINAL_ASRC constant
-// now serves every mode/family — no per-rate mux needed.
-wire [31:0] asrc_step_nom = STEP_NOMINAL_ASRC;
 // Bypass mode skips the rate-manager's 250 ms settle mute so audio comes
 // through immediately, but still mutes while the rate is unlocked or
 // unplayable (rm_asrc_rst is high for the whole UNLOCKED state).
 wire        audio_mute    = i2s_mode ?
     ((bypass_s ? rm_asrc_rst_sclk : rm_mute_sclk) | ~i2s_clock_alive) : 1'b0;
 
-// ── Digital ASRC (fractional-phase, Phase 4 rewrite) ────────────
-// The new `asrc` owns its own input ring buffers, polyphase filter
-// banks, MAC engines and a PI servo on internal ring-buffer depth.
-// It emits stereo on a fixed sclk/ASRC_OUT_DIV grid (8 x Fs_nominal
-// exactly), bypassing the old NCO / AXI-loop / output-FIFO
-// chain entirely. The output mux can select raw I2S samples instead.
+// ── Digital ASRC (fractional-phase) ──────────────────────────────
+// `asrc` owns its input ring buffers, polyphase filter banks, MAC
+// engines and a PI servo on ring-buffer depth, followed by three
+// halfband ×2 stages. It emits stereo at 64 x Fs_nominal on the sclk
+// grid. The output mux can select raw I2S samples instead.
+// Both families give the same Fs_in/Fs_out ratio (SAMPLE_DIV=512,
+// ASRC_OUT_DIV=64 -> 1/8 exactly), so one STEP_NOMINAL_ASRC constant
+// serves every mode and family.
 wire signed [I2S_WORDLENGTH-1:0] dac_in_left_paced;
 wire signed [I2S_WORDLENGTH-1:0] dac_in_right_paced;
 wire dac_dv_left;
@@ -595,7 +590,7 @@ asrc #(
     .clk                 (sclk),
     .rst                 (asrc_rst_in),
     .enable              (asrc_enable),
-    .step_nominal_in     (asrc_step_nom),
+    .step_nominal_in     (STEP_NOMINAL_ASRC),
 
     .i2s_left            (asrc_left_in),
     .i2s_right           (asrc_right_in),
@@ -617,11 +612,10 @@ asrc #(
     .adjust              (asrc_adjust)
 );
 
-// Blue LED: stretched pulse on every ASRC servo adjust. Each adjust
-// is a 1-cycle pulse at the 100 Hz servo update rate; the mono_ff
-// stretches it to ~30 ms so it's visible to the eye. With the servo
-// locked and the input rate stable, blinks should be sparse; faster
-// blinking means the servo is actively chasing input drift.
+// Blue LED: stretched pulse whenever the servo's smoothed step moves
+// by 1024 LSB (see frac_servo `adjust`); the mono_ff stretches it to
+// 50 ms so it's visible. With the servo settled the LED stays dark;
+// it glows while the step is slewing.
 wire led0_b_pulse;
 mono_ff #(
     .FCLK     (SCLK_HZ_NOM),
@@ -638,9 +632,9 @@ assign debug1 = led0_b_pulse;
 assign debug2 = 1'b0;
 
 // ── Internal DDS test tone (1 kHz sine) ──
-// DDS output is 26-bit Two's Complement in a 32-bit tdata field.
-// Xilinx zero-pads [31:26].  Left-shift by 6 so the 26-bit sine
-// fills the full 32-bit range the DAC expects.
+// dds.v outputs a 26-bit two's-complement sine in tdata[25:0] with
+// [31:26] zero (the old DDS Compiler IP packing). Left-shift by 6 so
+// the 26-bit sine fills the full 32-bit range the DAC expects.
 wire [31:0] dds_raw;
 wire        dds_valid;
 
@@ -660,18 +654,16 @@ assign dds_data = $signed({{6{dds_raw[25]}}, dds_raw[25:0]}) <<< 6;
 
 // Sample-rate divider: ~Fs_nominal tick from sclk. SAMPLE_DIV=512 is
 // exact for both families (sclk = 512 x Fs_nominal).
+// test_valid is a 1-cycle pulse per sample.
 reg [$clog2(SAMPLE_DIV)-1:0] sample_cnt = 0;
 initial test_valid = 0;
-
-wire test_accepted = test_valid & output_ready_left;
 
 always @(posedge sclk) begin
     if (prst) begin
         sample_cnt <= 0;
         test_valid <= 0;
     end else begin
-        if (test_accepted)
-            test_valid <= 0;
+        test_valid <= 0;
         if (sample_cnt == SAMPLE_DIV - 1) begin
             sample_cnt <= 0;
             test_valid <= 1;
@@ -681,7 +673,9 @@ always @(posedge sclk) begin
     end
 end
 
-// ── Source mux: select based on runtime mode ──
+// ── Source mux for the modes that skip the ASRC (direct DDS, OFF) ──
+// The I2S, bypass and DDS-through-ASRC paths are picked in the DAC
+// input mux further down.
 reg signed [I2S_WORDLENGTH-1:0] src_left;
 reg signed [I2S_WORDLENGTH-1:0] src_right;
 reg src_valid_left;
@@ -695,24 +689,11 @@ always @(*) begin
             src_valid_left  = dds_valid;
             src_valid_right = dds_valid;
         end
-        MODE_DC: begin
-            src_left       = {I2S_WORDLENGTH{1'b0}};
-            src_right      = {I2S_WORDLENGTH{1'b0}};
+        default: begin
+            src_left        = {I2S_WORDLENGTH{1'b0}};
+            src_right       = {I2S_WORDLENGTH{1'b0}};
             src_valid_left  = 1'b0;
             src_valid_right = 1'b0;
-        end
-        default: begin
-            if (bypass_active) begin
-                src_left        = i2s_left;
-                src_right       = i2s_right;
-                src_valid_left  = left_valid;
-                src_valid_right = right_valid;
-            end else begin
-                src_left        = {I2S_WORDLENGTH{1'b0}};
-                src_right       = {I2S_WORDLENGTH{1'b0}};
-                src_valid_left  = 1'b0;
-                src_valid_right = 1'b0;
-            end
         end
     endcase
 end
@@ -791,28 +772,27 @@ wire dac_load_l;
 wire dac_load_r;
 
 // DAC input/dvalid mux:
-//   MODE_I2S, bypass=0 : ASRC output
-//   MODE_I2S, bypass=1 : raw I2S samples (no resampling)
-//   MODE_DC            : DDS through ASRC
-//   MODE_DDS / MODE_OFF: the source mux directly
-wire i2s_path = (mode_sclk == MODE_I2S);
-wire asrc_path = i2s_path | dds_asrc_mode;
+//   MODE_I2S, bypass=0  : ASRC output
+//   MODE_I2S, bypass=1  : raw I2S samples (no resampling)
+//   MODE_DDS_ASRC       : DDS through ASRC
+//   MODE_DDS / MODE_OFF : the source mux directly
+// (bypass_active already implies MODE_I2S; asrc_enable is I2S or DDS_ASRC.)
 wire signed [I2S_WORDLENGTH-1:0] dac_din_left  =
-    (i2s_path && bypass_active) ? i2s_left_for_asrc   :
-        (asrc_path)                 ? dac_in_left_paced   :
-                                      src_left;
+    bypass_active ? i2s_left_for_asrc  :
+    asrc_enable   ? dac_in_left_paced  :
+                    src_left;
 wire signed [I2S_WORDLENGTH-1:0] dac_din_right =
-    (i2s_path && bypass_active) ? i2s_right_for_asrc  :
-        (asrc_path)                 ? dac_in_right_paced  :
-                                      src_right;
+    bypass_active ? i2s_right_for_asrc :
+    asrc_enable   ? dac_in_right_paced :
+                    src_right;
 wire dac_dvalid_l =
-        (i2s_path && bypass_active) ? left_valid          :
-        (asrc_path)                 ? dac_dv_left         :
-                                      src_valid_left;
+    bypass_active ? left_valid         :
+    asrc_enable   ? dac_dv_left        :
+                    src_valid_left;
 wire dac_dvalid_r =
-        (i2s_path && bypass_active) ? right_valid         :
-        (asrc_path)                 ? dac_dv_right        :
-                                      src_valid_right;
+    bypass_active ? right_valid        :
+    asrc_enable   ? dac_dv_right       :
+                    src_valid_right;
 
 wire signed [I2S_WORDLENGTH-1:0] volume_dout_left;
 wire signed [I2S_WORDLENGTH-1:0] volume_dout_right;
@@ -885,7 +865,7 @@ dac #(
 // via the IOB=TRUE constraint, ensuring + and − switch simultaneously.
 //
 // Each pad gets its own dedicated IOB flop, all clocked off the same
-// mclk edge. The inversion happens BEFORE the flop on the (−) legs so
+// sclk edge. The inversion happens BEFORE the flop on the (−) legs so
 // the +/− pair has matched clock-to-out delay (sub-ps skew). 
 (* IOB = "TRUE" *) reg dac_out_l_r       = 0;
 (* IOB = "TRUE" *) reg dac_out_ln_r      = 0;
@@ -918,5 +898,5 @@ assign dac_out_ln      = dac_out_ln_r;
 
 assign dac_out_r  = dac_out_r_r;
 assign dac_out_rn = dac_out_rn_r;
-    
+
 endmodule

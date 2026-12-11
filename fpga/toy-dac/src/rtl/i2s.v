@@ -4,7 +4,7 @@
 // i2s
 // ───
 // I2S receiver. Synchronizes the asynchronous bclk / lrclk / din
-// pins to the local mclk domain via 2-FF synchronizers (`flop_sync`,
+// pins to the local clock (sclk in root.v) via 2-FF synchronizers (`flop_sync`,
 // defined below), shifts data bits in on each bclk rising edge, and
 // emits one signed sample per channel per audio frame.
 //
@@ -34,12 +34,13 @@ module flop_sync (
     output wire neg_edge,
     output wire pos_edge
 );
-reg sync_1;
+(* ASYNC_REG = "TRUE" *) reg sync_1;
 reg prev_out;
 always @(posedge clk or posedge rst) begin
     if (rst) begin
         sync_1 <= 0;
         out <= 0;
+        prev_out <= 0;
     end else begin
         sync_1 <= in; // First stage of synchronization
         out <= sync_1; // Second stage of synchronization
@@ -56,7 +57,7 @@ endmodule
 module i2s #(
     parameter WORDLENGTH = 32
     )(
-    input wire                   clk,               // 100MHz clock from crystal
+    input wire                   clk,               // sample clock (sclk)
     input wire                   rst,               // Reset signal
     input wire                   bclk,              // Bit clock for I2S
     input wire                   lrclk,             // Left-right clock for I2S
@@ -141,3 +142,5 @@ always @(posedge clk) begin
     end
 end    
 endmodule
+
+`default_nettype wire

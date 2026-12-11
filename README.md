@@ -25,7 +25,7 @@ The signal chain is entirely made-from-scratch RTL:
   coefficients with 16-bit alpha lerp, single time-shared MAC, PI servo
   on the input ring-buffer fill — resampling onto an output grid at
   Fs<sub>out</sub> = sclk / 64 (8× the nominal input rate)
-- **2nd-order CIFB ΔΣ modulator** (per channel) with TPDF dither,
+- **4th-order CIFB ΔΣ modulator** (per channel) with TPDF dither,
   driving a single-bit differential output pin pair on each channel
 - A small reconstruction filter and analog output stage on the carrier PCB
 

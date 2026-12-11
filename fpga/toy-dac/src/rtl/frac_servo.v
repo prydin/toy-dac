@@ -85,21 +85,19 @@ module frac_servo #(
     // Output slew-rate limiter. The PI loop is allowed to compute a
     // new target every UPDATE_HZ tick, but the step value handed to
     // the ASRC is only allowed to change by 1 LSB per
-    // STEP_SLEW_PERIOD mclks. This converts every PI "jump" into a
+    // STEP_SLEW_PERIOD clocks. This converts every PI "jump" into a
     // smooth ramp, eliminating the FM impulse that an instantaneous
     // step change would inject around the audio carrier.
-    //   default 4096 mclks / LSB @ 108 MHz ≈  38 µs per LSB
-    //                                      ≈  26 k LSB / s slew
-    //                                      ≈  10 Hz / s frequency-chirp ceiling
-    // (1 LSB of step = Fs_out/2^32 ≈ 3.93e-4 Hz of consumed-rate change)
+    //   asrc.v: 4096 clocks / LSB @ 22.5792 MHz ≈ 181 µs per LSB
+    //                                           ≈ 5.5 k LSB / s slew
+    //                                           ≈ 0.45 Hz / s chirp ceiling
+    // (1 LSB of step = Fs_out/2^32 ≈ 8.2e-5 Hz of consumed-rate change)
     parameter integer STEP_SLEW_PERIOD   = 16384,
 
     // LED / `adjust` quantisation. The output `adjust` pulse fires
-    // only when the smoothed step crosses an N-LSB boundary, so the
-    // LED blinks ~once per `2^ADJUST_QUANTUM_LOG2` LSB of cumulative
-    // step movement instead of once per PI update. Default = 14 →
-    // one pulse per 16384 LSB ≈ 6.4 Hz of consumed-rate adjustment,
-    // i.e. "big enough that you'd actually want to know about it".
+    // only when the smoothed step crosses a 2^ADJUST_QUANTUM_LOG2-LSB
+    // boundary. Default 10 → one pulse per 1024 LSB ≈ 0.08 Hz of
+    // consumed-rate adjustment.
     parameter integer ADJUST_QUANTUM_LOG2 = 10
 )(
     input  wire                              clk,
@@ -237,67 +235,20 @@ module frac_servo #(
         end
     end
 
-    // ── `adjust` LED: hunting indicator ─────────────────────────
-    // Lights only when pi_smooth_q REVERSES direction (real hunting),
-    // not while it monotonically slews toward a new target. A long
-    // monotonic ramp — which is the normal lock-acquisition behaviour
-    // when the slew limiter is slow — leaves the LED dark.
-    //
-    // State machine on the sign of (pi_smooth_q − prev):
-    //   last_dir ∈ {+1, −1, unknown}
-    //   When we see motion, compare its sign to last_dir.
-    //     same / unknown  → not hunting, just update last_dir.
-    //     opposite        → reversal: pulse adjust, update last_dir.
-    //   No motion does not change last_dir, so a brief pause followed
-    //   by resumed motion in the same direction stays "not hunting".
-    //
-    // Each reversal stretches the LED for HOLD_CYCLES so it's visible.
+    // ── `adjust` LED: activity indicator ────────────────────────
+    // Pulses on each clock where pi_smooth crosses a
+    // 2^ADJUST_QUANTUM_LOG2-LSB boundary, so the LED glows while the
+    // step is slewing and stays dark once the loop has settled.
     wire signed [31:0] pi_smooth_q      = pi_smooth >>> ADJUST_QUANTUM_LOG2;
     reg  signed [31:0] pi_smooth_q_prev = 32'sd0;
-    reg                last_dir         = 1'b0;   // 0 = down, 1 = up
-    reg                last_dir_valid   = 1'b0;
-
-    // Pulse stretch: ~100 ms at MCLK_HZ.
-    localparam integer HOLD_CYCLES = MCLK_HZ / 10;
-    localparam integer HOLD_W      = $clog2(HOLD_CYCLES + 1);
-    reg [HOLD_W-1:0]   hold_cnt    = {HOLD_W{1'b0}};
-
-    wire moved_up   = (pi_smooth_q >  pi_smooth_q_prev);
-    wire moved_down = (pi_smooth_q <  pi_smooth_q_prev);
-    wire reversal   = last_dir_valid &&
-                      (( moved_up   && last_dir == 1'b0) ||
-                       ( moved_down && last_dir == 1'b1));
 
     always @(posedge clk) begin
-        adjust <= moved_up || moved_down;   // default: light whenever we're moving
-    end
-
-    always @(posedge clk) begin
-        if (rst || !enable) begin
+        if (rst || !enable)
             pi_smooth_q_prev <= 32'sd0;
-            last_dir         <= 1'b0;
-            last_dir_valid   <= 1'b0;
-            hold_cnt         <= {HOLD_W{1'b0}};
-        //    adjust           <= 1'b0;
-        end else begin
+        else
             pi_smooth_q_prev <= pi_smooth_q;
-
-            if (moved_up) begin
-                last_dir       <= 1'b1;
-                last_dir_valid <= 1'b1;
-            end else if (moved_down) begin
-                last_dir       <= 1'b0;
-                last_dir_valid <= 1'b1;
-            end
-
-            if (reversal)
-                hold_cnt <= HOLD_CYCLES[HOLD_W-1:0];
-            else if (hold_cnt != {HOLD_W{1'b0}})
-                hold_cnt <= hold_cnt - 1'b1;
-
-          //  adjust <= (hold_cnt != {HOLD_W{1'b0}});
-        end 
-    end 
+        adjust <= (pi_smooth_q != pi_smooth_q_prev);
+    end
 
     // ── Compose effective step: step_nominal + pi_smooth ─────────
     // Add as 33-bit signed then truncate; step_nominal_in is unsigned

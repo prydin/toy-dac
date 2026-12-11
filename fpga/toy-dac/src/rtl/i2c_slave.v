@@ -286,3 +286,5 @@ module i2c_slave #(
     end
 
 endmodule
+
+`default_nettype wire

@@ -6,12 +6,13 @@
 // Xoroshiro128+ PRNG. Two 64-bit state words seeded from SEED1 /
 // SEED2 parameters (default seeds are non-zero — zero state is the
 // fixed point of the algorithm and would lock the generator at 0).
-// One 32-bit signed sample is emitted per clock; the lower 32 bits
-// of the 64-bit output are returned, which is fine for use as TPDF
-// dither (we only need decorrelated, white-spectrum noise).
+// One 32-bit signed sample is emitted per clock: the lower 32 bits
+// of the 64-bit output. (The lowest bits of xoroshiro128+ are its
+// weakest; the upper 32 bits would be the better choice. Left as is
+// for now because changing it changes the dither.)
 //
-// Used by `dac.v` to drive the comparator-side dither inputs. Two
-// independent instances are summed there to form a triangular PDF.
+// root.v instantiates two of these and feeds both to `dac.v`, which
+// sums them to form a triangular PDF.
 
 module random #(
     parameter SEED1 = 64'h0123456789abcdef,
@@ -39,8 +40,10 @@ always @(posedge clk) begin
     end else begin
         state0 <= rotl(state0, 49) ^ tmp1 ^ (tmp1 << 21);
         state1 <= rotl(tmp1, 28);
-        dout <= tmp2[31:0]; // Output the lower WORDLENGTH bits
+        dout <= tmp2[31:0]; // lower 32 bits (see header)
     end
 end
 
 endmodule
+
+`default_nettype wire

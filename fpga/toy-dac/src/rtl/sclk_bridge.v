@@ -6,8 +6,8 @@
 // The single, isolated clock-domain-crossing point between the
 // system clock (mclk, from the onboard MMCM — runs rate_detect /
 // rate_manager / housekeeping) and the sample pipeline clock (sclk,
-// one of the two external audio-family oscillators selected by
-// `external_clock`'s BUFGMUX).
+// one of the two external audio-family oscillators selected by the
+// clock mux in `external_clock`, currently a LUT mux into a BUFG).
 //
 // Rate switches are rare, debounced, out-of-band events (rate_manager
 // requires MATCHES_REQUIRED consecutive matching measurements before
@@ -20,8 +20,8 @@
 //      different clock FAMILY (44.1k vs 48k; 32k/invalid stay on the
 //      currently active family since they are muted upstream anyway).
 //   2. Flip `clk_sel` and hold `switching` for SETTLE_CYCLES mclk
-//      cycles — long enough for the BUFGMUX output to settle and for
-//      the oscillator already running to be stable.
+//      cycles — long enough for the clock mux output to settle and
+//      for the newly enabled oscillator to be stable.
 //   3. `switching` async-asserts a reset synchronizer in the sclk
 //      domain (`pipe_rst`), which the pipeline top-level ORs into
 //      its own reset — this flushes the I2S receiver / ASRC ring
@@ -41,7 +41,7 @@ module sclk_bridge #(
     input  wire        sys_clk,     // mclk
     input  wire        sys_rst,     // mclk-domain reset (~mclk_locked)
     input  wire [1:0]  rate_code,   // rate_manager's committed classification
-    output reg         clk_sel = 1'b0,  // to external_clock's BUFGMUX select
+    output reg         clk_sel = 1'b0,  // to external_clock's mux select
 
     input  wire        sclk,        // currently-selected pipeline clock
     output wire        pipe_rst,    // sclk-domain reset (assert-async/deassert-sync)

@@ -19,7 +19,7 @@
 // blue status LED stays on long enough to see.
 
 module mono_ff #(
-    parameter FCLK = 108_000_000,
+    parameter FCLK = 22_579_200,       // root.v passes SCLK_HZ_NOM
     parameter DELAY_MS = 0,
     parameter DELAY_US = 0,
     parameter DELAY_NS = 0,

@@ -9,10 +9,11 @@
 //   I2S in ─► fractional_asrc L ─► halfband_up2 ─► halfband_up2 ─► halfband_up2 ─► dac_left
 //   I2S in ─► fractional_asrc R ─► halfband_up2 ─► halfband_up2 ─► halfband_up2 ─► dac_right
 //
-//   Engine output rate     = mclk / OUT_DIV     = 843.75 kHz @ 54 MHz, OUT_DIV=64
-//   After 1st halfband     = 2 × Fs_out         = 1.6875 MHz
-//   After 2nd halfband     = 4 × Fs_out         = 3.375  MHz
-//   After 3rd halfband     = 8 × Fs_out         = 6.75   MHz   ← dac_dv_*
+//   clk is sclk (22.5792 MHz for the 44.1 kHz family, 24.576 MHz for 48 kHz).
+//   Engine output rate     = sclk / OUT_DIV     =  8 × fs  (352.8 / 384 kHz)
+//   After 1st halfband     = 2 × Fs_out         = 16 × fs  (705.6 / 768 kHz)
+//   After 2nd halfband     = 4 × Fs_out         = 32 × fs  (1.4112 / 1.536 MHz)
+//   After 3rd halfband     = 8 × Fs_out         = 64 × fs  (2.8224 / 3.072 MHz) ← dac_dv_*
 //
 // Each halfband is a symmetric 15-tap FIR (4 DSP48); the passthrough
 // "odd" branch is a pure delayed sample (h[7] = 1.0).
@@ -21,7 +22,7 @@
 //                │   │ step (Q0.32)
 //                │   └── frac_servo (PI loop on samples_avail)
 //                │
-//                └── out_strobe (mclk / OUT_DIV counter)
+//                └── out_strobe (clk / OUT_DIV counter)
 //
 // Each `fractional_asrc` instance owns its own input ring buffer
 // (4*TAPS = 256 samples deep), polyphase ROM, MAC engine, and phase
@@ -50,8 +51,8 @@ module asrc #(
     parameter integer PHASES        = 256,
     parameter integer TAPS          = 64,
     parameter         COEFF_FILE    = "frac_asrc.mem",
-    parameter integer MCLK_HZ       = 54_000_000,
-    parameter integer OUT_DIV       = 64,                 // Fs_out = mclk / OUT_DIV
+    parameter integer MCLK_HZ       = 54_000_000,         // frequency of clk (root.v passes sclk)
+    parameter integer OUT_DIV       = 64,                 // Fs_out = clk / OUT_DIV
     // PI servo target: depth of the engine's internal ring buffer.
     // Ring is 4*TAPS = 256 deep; safe operating range is
     // [1, SAMP_DEPTH - TAPS + 1] = [1, 193]; mid is the natural setpoint.
@@ -64,11 +65,13 @@ module asrc #(
     // This separates ratio-servo phase modulation from the rest of
     // the I2S/ASRC datapath.
     parameter integer SERVO_ENABLE = 1,
-    // Default 44.1 kHz step constant (Q0.32) for Fs_out = 843.75 kHz.
-    // round(44100 / 843750 * 2^32) = 224_483_589.
+    // Fallback step (Q0.32), used only when step_nominal_in is 0. root.v
+    // always drives step_nominal_in with 1/8 (Fs_in / Fs_out = 1/8 in both
+    // families). This default is the old 44.1k/843.75 kHz value from the
+    // 54 MHz design: round(44100 / 843750 * 2^32) = 224_483_589.
     parameter [31:0]  STEP_NOMINAL  = 32'd224_483_589
 )(
-    input  wire                    clk,      // 54 MHz fabric clock
+    input  wire                    clk,      // sclk (audio master clock)
     input  wire                    rst,
     input  wire                    enable,
 
@@ -81,7 +84,7 @@ module asrc #(
     input  wire                    left_valid,
     input  wire                    right_valid,
 
-    // ── DAC output (rate-leveled on mclk/OUT_DIV grid) ──
+    // ── DAC output (8× interpolated, on the clk/OUT_DIV grid) ──
     output wire signed [WIDTH-1:0] dac_left,
     output wire signed [WIDTH-1:0] dac_right,
     output wire                    dac_dv_left,
@@ -102,8 +105,8 @@ module asrc #(
     wire [31:0] step_nom_eff =
         (step_nominal_in != 32'd0) ? step_nominal_in : STEP_NOMINAL;
 
-    // ── Output strobe: 1-cycle pulse every OUT_DIV mclk cycles ──
-    // Fs_out = mclk / OUT_DIV = 843.75 kHz (OUT_DIV=64).
+    // ── Output strobe: 1-cycle pulse every OUT_DIV clk cycles ──
+    // Fs_out = clk / OUT_DIV = 8 × fs (OUT_DIV=64).
     localparam integer DIV_W = $clog2(OUT_DIV);
     reg [DIV_W-1:0] out_div_cnt = {DIV_W{1'b0}};
     reg             out_strobe  = 1'b0;
@@ -214,8 +217,8 @@ module asrc #(
     );
 
     // ── 8× halfband interpolator cascade per channel ──
-    // Three stages: 843.75 kHz → 1.6875 MHz → 3.375 MHz → 6.75 MHz
-    // DAC-input rate. IN_PERIOD is in mclk (54 MHz) cycles: the ASRC
+    // Three stages: 8×fs → 16×fs → 32×fs → 64×fs DAC-input rate.
+    // IN_PERIOD is in clk (sclk) cycles: the ASRC
     // output period is OUT_DIV cycles, so hb1 sees OUT_DIV, hb2
     // OUT_DIV/2, hb3 OUT_DIV/4.
     wire signed [WIDTH-1:0] h1_l_data, h1_r_data;

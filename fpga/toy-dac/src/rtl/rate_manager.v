@@ -5,7 +5,9 @@
 // ────────────
 // Watches `rate_detect` output, classifies the measured lrclk period
 // into one of a small set of supported sample rates, debounces, and
-// drives the ASRC's nominal NCO increment + reset/mute lines.
+// drives the ASRC reset and the audio mute. The ASRC step itself is a
+// constant (1/8) in root.v, since both oscillator families run at
+// 512 × fs.
 //
 // Classified rates: 32 kHz, 44.1 kHz, 48 kHz. Only 44.1k and 48k are
 // playable (fixed ASRC step and oscillator families); 32 kHz and
@@ -27,15 +29,14 @@
 //   1. UNLOCKED: asrc_rst high, mute high. Wait for `rate_valid`
 //      pulses. Track a candidate rate; require MATCHES_REQUIRED
 //      consecutive matching measurements before committing.
-//   2. SETTLE: latch new inc_nominal, release asrc_rst, mute stays
+//   2. SETTLE: latch the new rate_code, release asrc_rst, mute stays
 //      high while ASRC's PI servo converges (~SETTLE_MS).
 //   3. LOCKED: mute released, rate_locked high. If a new rate is
 //      confirmed (different from current), drop straight back to
 //      UNLOCKED to repeat the sequence.
 
 module rate_manager #(
-    parameter integer MCLK_HZ          = 108_000_000,
-    parameter integer FS_OUT_HZ        = 1_687_500,    // mclk / OUT_DIV (= 108 MHz / 64)
+    parameter integer MCLK_HZ          = 54_000_000,
     parameter integer MATCHES_REQUIRED = 3,
     parameter integer SETTLE_MS        = 250
 )(
@@ -47,8 +48,6 @@ module rate_manager #(
     input  wire [15:0] period,        // mclk cycles per lrclk period
 
     // To ASRC / DAC
-    output reg  [31:0] inc_nominal = 32'd3_507_557,  // legacy NCO step (kept alive)
-    output reg  [31:0] step_nominal = 32'd112_261_131, // fractional ASRC step (Q0.32 of Fs_in/Fs_out)
     output wire        asrc_rst,                     // driven by stretch counter below
     output reg         mute        = 1'b1,
     output reg         rate_locked = 1'b0,
@@ -62,29 +61,6 @@ module rate_manager #(
     localparam integer B_44_32      = (2 * MCLK_HZ) / (44_100 + 32_000);
     localparam integer P_LOW_LIMIT  = MCLK_HZ / 30_000;
 
-    // ── INC_NOMINAL lookup: round(2^32 × Fs / MCLK_HZ) ─────────────
-    // (Legacy: drives the old NCO-based asrc; kept alive during
-    // bring-up so the previous code path remains buildable.)
-    localparam [31:0] INC_32K  =
-        (((64'd1 << 32) * 32_000)  + (MCLK_HZ/2)) / MCLK_HZ;
-    localparam [31:0] INC_44_1 =
-        (((64'd1 << 32) * 44_100)  + (MCLK_HZ/2)) / MCLK_HZ;
-    localparam [31:0] INC_48K  =
-        (((64'd1 << 32) * 48_000)  + (MCLK_HZ/2)) / MCLK_HZ;
-
-    // ── STEP_NOMINAL lookup: round(2^32 × Fs_in / Fs_out) ──────────
-    // Fractional-phase ASRC step: how much of an input sample to
-    // advance per output strobe. For Fs_out = 1.6875 MHz:
-    //   44_100 / 1_687_500 * 2^32 ≈ 112_261_131
-    //   48_000 / 1_687_500 * 2^32 ≈ 122_175_407
-    //   32_000 / 1_687_500 * 2^32 ≈  81_450_271 (32k flagged unsupported)
-    localparam [31:0] STEP_32K =
-        (((64'd1 << 32) * 32_000) + (FS_OUT_HZ/2)) / FS_OUT_HZ;
-    localparam [31:0] STEP_44_1 =
-        (((64'd1 << 32) * 44_100) + (FS_OUT_HZ/2)) / FS_OUT_HZ;
-    localparam [31:0] STEP_48K =
-        (((64'd1 << 32) * 48_000) + (FS_OUT_HZ/2)) / FS_OUT_HZ;
-
     localparam [1:0] RC_32K = 2'd0;
     localparam [1:0] RC_44K = 2'd1;
     localparam [1:0] RC_48K = 2'd2;
@@ -94,10 +70,9 @@ module rate_manager #(
     // asrc_rst is held HIGH for the entire S_UNLOCKED period.
     // S_UNLOCKED lasts at least ~17 ms (3 debounce measurements at
     // the new rate), which is plenty of time to fully flush the
-    // FIFOs and clear NCO/PI state. Driving from FSM state directly
-    // ensures asrc_rst stays asserted until inc_nominal has been
-    // latched to the new value (which happens on the S_UNLOCKED →
-    // S_SETTLE transition).
+    // ring buffers and servo state. Driving from FSM state directly
+    // ensures asrc_rst stays asserted until the new rate has been
+    // confirmed (the S_UNLOCKED → S_SETTLE transition).
 
     // Combinational classifier
     function [1:0] classify;
@@ -108,30 +83,6 @@ module rate_manager #(
             else if (p <  B_44_32[15:0])      classify = RC_44K;
             else if (p <  P_LOW_LIMIT[15:0])  classify = RC_32K;
             else                              classify = RC_INV;
-        end
-    endfunction
-
-    function [31:0] inc_for;
-        input [1:0] rc;
-        begin
-            case (rc)
-                RC_32K:  inc_for = INC_32K;
-                RC_44K:  inc_for = INC_44_1;
-                RC_48K:  inc_for = INC_48K;
-                default: inc_for = INC_44_1;
-            endcase
-        end
-    endfunction
-
-    function [31:0] step_for;
-        input [1:0] rc;
-        begin
-            case (rc)
-                RC_32K:  step_for = STEP_32K;
-                RC_44K:  step_for = STEP_44_1;
-                RC_48K:  step_for = STEP_48K;
-                default: step_for = STEP_44_1;
-            endcase
         end
     endfunction
 
@@ -171,8 +122,6 @@ module rate_manager #(
 
     always @(posedge clk) begin
         if (rst) begin
-            inc_nominal     <= INC_44_1;
-            step_nominal    <= STEP_44_1;
             mute            <= 1'b1;
             rate_locked     <= 1'b0;
             unsupported     <= 1'b0;
@@ -212,8 +161,6 @@ module rate_manager #(
                     rate_locked <= 1'b0;
                     if (confirmed) begin
                         rate_code    <= candidate;
-                        inc_nominal  <= inc_for(candidate);
-                        step_nominal <= step_for(candidate);
                         settle_cnt   <= SETTLE_CYCLES[SETTLE_W-1:0];
                         state        <= S_SETTLE;
                     end
@@ -248,7 +195,7 @@ module rate_manager #(
                     // S_UNLOCKED. asrc_rst will be asserted (driven
                     // by state==S_UNLOCKED) until the new rate is
                     // re-debounced (~17 ms minimum), at which point
-                    // inc_nominal is latched and asrc_rst drops.
+                    // the new rate is confirmed and asrc_rst drops.
                     // Clear match_count so we re-debounce from
                     // scratch.
                     if ((confirmed && candidate != rate_code) || lost) begin
@@ -266,7 +213,7 @@ module rate_manager #(
 
     // asrc_rst is held high for the entire S_UNLOCKED period (and on
     // top-level rst). This guarantees asrc stays in reset until the
-    // moment inc_nominal latches the new rate (S_UNLOCKED → S_SETTLE).
+    // moment the new rate is confirmed (S_UNLOCKED → S_SETTLE).
     assign asrc_rst = rst | (state == S_UNLOCKED);
 
 endmodule

@@ -135,7 +135,7 @@ module fractional_asrc #(
     end
 
     // ----------------------------------------------------------------
-    // Sample ring buffer (2*TAPS deep -> RAW-hazard free w/ overlap)
+    // Sample ring buffer (SAMP_DEPTH = 4*TAPS deep)
     //
     // Two free-running counters track production vs. consumption:
     //   samples_in_cnt: total input samples written (incremented on
@@ -148,8 +148,8 @@ module fractional_asrc #(
     // consumed_cnt[SAMP_W-1:0]. A MAC kickoff is gated by
     //   (samples_in_cnt - consumed_cnt) > 0  (the new origin sample
     //                                          has actually arrived)
-    // && (samples_in_cnt >= TAPS)             (enough history to fill
-    //                                          the convolution window)
+    // && primed                               (the ring was filled once,
+    //                                          see below)
     // ----------------------------------------------------------------
     reg signed [DATA_W-1:0] samp_mem [0:SAMP_DEPTH-1];
     reg [SAMP_W-1:0]        wptr            = {SAMP_W{1'b0}};
@@ -175,13 +175,13 @@ module fractional_asrc #(
     // stale BRAM.
     //
     // Construction: keep consumed_cnt = 0 while filling; once
-    // samples_in_cnt reaches SAMP_DEPTH (= 2*TAPS), jump consumed_cnt
-    // forward to TAPS in a single cycle (sequencer below). After the
-    // jump, samples_avail = SAMP_DEPTH - TAPS = TAPS, which equals
-    // the servo's mid-depth setpoint -- so the servo starts inside
-    // its deadband and audio comes up cleanly with no multi-second
-    // drain transient. The first launch reads slots TAPS, TAPS-1,
-    // ..., 1 (all written by the prime).
+    // samples_in_cnt reaches SAMP_DEPTH (= 4*TAPS), jump consumed_cnt
+    // forward to PRIME_CONSUMED = SAMP_DEPTH/2 in a single cycle
+    // (sequencer below). After the jump samples_avail = SAMP_DEPTH/2,
+    // the servo's setpoint, so the servo starts inside its deadband
+    // and audio comes up with no multi-second drain transient. The
+    // first launch reads slots 128, 127, ..., 65 (all written by the
+    // prime).
     reg primed = 1'b0;
     wire        launch_ok     = primed && (samples_avail != 16'd0);
 
@@ -255,11 +255,8 @@ module fractional_asrc #(
     // 17 bits with a leading sign zero so the multiply is signed-by-signed.
     // Round-half-up on the 16-bit shift kills truncation-bias harmonics.
     // The BRAM coefficient read, lerp multiply, blend add, sample multiply,
-    // and accumulator are deliberately separate 108 MHz stages.
-    //
-    // Alpha is unsigned Q0.16; widen to 17 bits with a leading sign
-    // zero so the multiply is signed-by-signed. Round-half-up on the
-    // 16-bit shift kills the truncation-bias harmonics.
+    // and accumulator are deliberately separate pipeline stages (they
+    // were split to close timing at the old 108 MHz clock).
     wire signed [COEFF_W:0] coeff_diff =
         $signed({coeff_b_q[COEFF_W-1], coeff_b_q})
       - $signed({coeff_a_q[COEFF_W-1], coeff_a_q});
