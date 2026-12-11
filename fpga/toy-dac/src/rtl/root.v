@@ -135,6 +135,9 @@ wire        i2c_reg3_wr;
 wire [7:0]  i2c_reg3_wdata;
 wire [7:0]  volume_target;
 wire        volume_update_toggle;
+wire signed [15:0] isi_comp_l_mclk;
+wire signed [15:0] isi_comp_r_mclk;
+wire        isi_update_toggle;
 
 // ASRC diagnostics consumed by the control/status interface.
 wire signed [31:0] asrc_dbg_step_adj;
@@ -745,8 +748,25 @@ registers #(
     .i2c_reg3_wr      (i2c_reg3_wr),
     .i2c_reg3_wdata   (i2c_reg3_wdata),
     .volume_target    (volume_target),
-    .volume_update_toggle(volume_update_toggle)
+    .volume_update_toggle(volume_update_toggle),
+    .isi_comp_l       (isi_comp_l_mclk),
+    .isi_comp_r       (isi_comp_r_mclk),
+    .isi_update_toggle(isi_update_toggle)
 );
+
+// ISI compensation coefficients cross to sclk as 16-bit buses: the mclk
+// registers only change with isi_update_toggle, so sclk copies them once
+// the synchronized toggle shows a change (same scheme as mode).
+(* ASYNC_REG = "TRUE" *) reg [2:0] isi_toggle_sync = 3'b000;
+reg signed [15:0] isi_comp_l_sclk = 16'sd0;
+reg signed [15:0] isi_comp_r_sclk = 16'sd0;
+always @(posedge sclk) begin
+    isi_toggle_sync <= {isi_toggle_sync[1:0], isi_update_toggle};
+    if (isi_toggle_sync[2] != isi_toggle_sync[1]) begin
+        isi_comp_l_sclk <= isi_comp_l_mclk;
+        isi_comp_r_sclk <= isi_comp_r_mclk;
+    end
+end
 
 
 wire [31:0] dither1_raw;
@@ -843,6 +863,7 @@ dac #(
     .dvalid(volume_dvalid_left),
     .dither1(dither1),
     .dither2(dither2),
+    .isi_comp(isi_comp_l_sclk),
     .dout(dac_raw_l),
     .bit_load(dac_load_l)
 );
@@ -866,6 +887,7 @@ dac #(
     .dvalid(volume_dvalid_right),
     .dither1(dither1),
     .dither2(dither2),
+    .isi_comp(isi_comp_r_sclk),
     .dout(dac_raw_r),
     .bit_load(dac_load_r)
 );

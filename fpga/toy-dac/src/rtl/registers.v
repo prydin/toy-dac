@@ -10,7 +10,7 @@
 //   - single-byte register pointer, no auto-increment
 //   - register read: START, slave addr + R, then read 1 byte
 //   - register write: START, slave addr + W, reg pointer, data byte
-//   - registers 0x03 and 0x0C are writable; the others are read-only
+//   - registers 0x03, 0x0C and 0x12..0x15 are writable; the others are read-only
 //
 // Register 0x00 — RATE_STATUS (RO)
 //   Bit 7: family flag, 0 = 44.1 kHz family, 1 = 48 kHz family
@@ -87,6 +87,13 @@
 //   nonzero samples or no complete measurement. 32 denotes activity at
 //   bit 1; the receiver forces bit 0 to zero, so 31 and 32 are indistinguishable.
 //
+// Register 0x12..0x13 — ISI_COMP_L (RW), 0x14..0x15 — ISI_COMP_R (RW)
+//   Signed 16-bit little-endian ISI compensation coefficient per channel,
+//   LSB = 2^-22 of modulator full scale (dac.v ISI_LSB_LOG2). 0 = off.
+//   Write the low byte first: it is staged, and the value takes effect
+//   when the high byte is written. Reads return the active value.
+//   Tune on the bench for minimum H2; the sign depends on the hardware.
+//
 // Notes:
 //   - This interface uses the open-drain SDA line and does not clock-stretch.
 //   - The slave is intentionally a minimal protocol implementation: no
@@ -125,7 +132,10 @@ module registers #(
     output wire        i2c_reg3_wr,
     output wire [7:0]  i2c_reg3_wdata,
     output reg  [7:0]  volume_target = 8'd0,
-    output reg          volume_update_toggle = 1'b0
+    output reg          volume_update_toggle = 1'b0,
+    output reg  signed [15:0] isi_comp_l = 16'sd0,
+    output reg  signed [15:0] isi_comp_r = 16'sd0,
+    output reg          isi_update_toggle = 1'b0
 );
 
     // 0x00 sample-rate byte: bit7=family (0=44.1k, 1=48k),
@@ -353,6 +363,33 @@ module registers #(
         end
     end
 
+    wire [1:0] isi_waddr;
+    wire [7:0] isi_wdata;
+    wire       isi_wr;
+    reg  [7:0] isi_lo_stage_l = 8'd0, isi_lo_stage_r = 8'd0;
+    always @(posedge mclk) begin
+        if (rst) begin
+            isi_comp_l        <= 16'sd0;
+            isi_comp_r        <= 16'sd0;
+            isi_lo_stage_l    <= 8'd0;
+            isi_lo_stage_r    <= 8'd0;
+            isi_update_toggle <= 1'b0;
+        end else if (isi_wr) begin
+            case (isi_waddr)
+                2'd0: isi_lo_stage_l <= isi_wdata;
+                2'd1: begin
+                    isi_comp_l        <= {isi_wdata, isi_lo_stage_l};
+                    isi_update_toggle <= ~isi_update_toggle;
+                end
+                2'd2: isi_lo_stage_r <= isi_wdata;
+                2'd3: begin
+                    isi_comp_r        <= {isi_wdata, isi_lo_stage_r};
+                    isi_update_toggle <= ~isi_update_toggle;
+                end
+            endcase
+        end
+    end
+
     wire i2c_sda_oe;
     assign i2c_scl = 1'bz;
     assign i2c_sda = i2c_sda_oe ? 1'b0 : 1'bz;
@@ -381,10 +418,14 @@ module registers #(
         .reg12_rdata(volume_target),
         .input_rate_rdata(input_rate_mclk),
         .input_bits_rdata({2'b00, input_bits_mclk}),
+        .isi_rdata ({isi_comp_r, isi_comp_l}),
         .reg3_wdata(i2c_reg3_wdata),
         .reg3_wr   (i2c_reg3_wr),
         .reg12_wdata(i2c_reg12_wdata),
-        .reg12_wr   (i2c_reg12_wr)
+        .reg12_wr   (i2c_reg12_wr),
+        .isi_waddr  (isi_waddr),
+        .isi_wdata  (isi_wdata),
+        .isi_wr     (isi_wr)
     );
 endmodule
 

@@ -127,7 +127,7 @@ set_property CONFIG_MODE SPIx4 [current_design]
 # load on the same mod_en tick as the sigma state, so paths between those
 # registers and the sigma/output registers have the full divider period to
 # settle. Keep setup = RATE_DIV and hold = RATE_DIV - 1 in step with root.v.
-set dac_slow_from [get_cells -hierarchical -filter {IS_SEQUENTIAL && (NAME =~ *dac_left/sigma_reg* || NAME =~ *dac_left/din_held_reg* || NAME =~ *dac_left/dither1_held_reg* || NAME =~ *dac_left/dither2_held_reg* || NAME =~ *dac_right/sigma_reg* || NAME =~ *dac_right/din_held_reg* || NAME =~ *dac_right/dither1_held_reg* || NAME =~ *dac_right/dither2_held_reg*)}]
+set dac_slow_from [get_cells -hierarchical -filter {IS_SEQUENTIAL && (NAME =~ *dac_left/sigma_reg* || NAME =~ *dac_left/din_held_reg* || NAME =~ *dac_left/dither1_held_reg* || NAME =~ *dac_left/dither2_held_reg* || NAME =~ *dac_left/isi_held_reg* || NAME =~ *dac_left/dout_reg* || NAME =~ *dac_right/sigma_reg* || NAME =~ *dac_right/din_held_reg* || NAME =~ *dac_right/dither1_held_reg* || NAME =~ *dac_right/dither2_held_reg* || NAME =~ *dac_right/isi_held_reg* || NAME =~ *dac_right/dout_reg*)}]
 set dac_slow_to   [get_cells -hierarchical -filter {IS_SEQUENTIAL && (NAME =~ *dac_left/sigma_reg* || NAME =~ *dac_left/dout_reg* || NAME =~ *dac_right/sigma_reg* || NAME =~ *dac_right/dout_reg*)}]
 set_multicycle_path -setup 2 -from $dac_slow_from -to $dac_slow_to
 set_multicycle_path -hold  1 -from $dac_slow_from -to $dac_slow_to

@@ -78,6 +78,9 @@ module dac #(
     // only trips on real overload, before the STATE_INT_BITS guard band
     // can wrap. Set OVL_LOG2 >= STATE_INT_BITS to disable.
     parameter integer OVL_LOG2       = 3,
+    // LSB weight of isi_comp: 2^-ISI_LSB_LOG2 of full scale. 22 gives a
+    // 2.4e-7 FS step and a ±7.8e-3 FS range.
+    parameter integer ISI_LSB_LOG2   = 22,
     // Coefficient arrays (signed Q-format above). Default all-zero;
     // module synthesises Pascal weights internally when ORDER∈{1,2}
     // and DSM_A[0]==0.
@@ -92,6 +95,11 @@ module dac #(
     input  wire                          dvalid,
     input  wire [31:0]                   dither1,
     input  wire [31:0]                   dither2,
+    // ISI compensation coefficient (signed, LSB = 2^-ISI_LSB_LOG2 FS).
+    // Models the output as v[n] + κ·T[n], where T[n] = 1 when the output
+    // bit changes. Feeding the same term back makes the loop noise-shape
+    // that error out of band. 0 = off (the loop is unchanged).
+    input  wire signed [15:0]            isi_comp,
     output reg                           dout = 1'b0,
     // High on the clk cycle whose rising edge loads the next dout bit, i.e.
     // the last cycle of the current bit period as seen one register later.
@@ -156,6 +164,7 @@ reg  signed [WORDLENGTH-1:0] din_held;
 reg  signed [WORDLENGTH-1:0] din_pending;
 reg  [31:0] dither1_held;
 reg  [31:0] dither2_held;
+reg  signed [15:0] isi_held;
 
 integer iv;
 initial begin
@@ -164,6 +173,7 @@ initial begin
     din_pending = '0;
     dither1_held = 32'd0;
     dither2_held = 32'd0;
+    isi_held = 16'sd0;
 end
 
 // din placed in state Q-format (sign-extend; fractional bits already align
@@ -199,6 +209,21 @@ wire signed [STATE_W-1:0] sigma_last_dith = sigma[ORDER-1] + dither_q;
 wire q_bit = ~sigma_last_dith[STATE_W-1];          // 1 → +
 wire signed [STATE_W-1:0] v_full = q_bit ? V_POS : V_NEG;
 
+// ── ISI compensation ───────────────────────────────────────────────────
+// A real output stage does not deliver the ideal ±1 area per bit: unequal
+// rise and fall on the P/N legs leave an extra κ·T[n] per output edge
+// (T[n] = new bit differs from the previous one). That term is nonlinear
+// in the signal (it follows the transition density) and shows up as H2
+// and as extra in-band noise. Feeding back v + κ̂·T[n] instead of v makes
+// the loop treat it as part of the output, so with κ̂ ≈ κ the error is
+// noise-shaped like quantisation noise. κ̂ is set over I2C and tuned on
+// the bench for minimum H2. dout holds the previous output bit.
+localparam integer ISI_SHIFT = STATE_FRAC - ISI_LSB_LOG2;
+wire signed [STATE_W-1:0] isi_q =
+    $signed({{(STATE_W-16){isi_held[15]}}, isi_held}) <<< ISI_SHIFT;
+wire                      out_edge = q_bit ^ dout;
+wire signed [STATE_W-1:0] v_fb = out_edge ? (v_full + isi_q) : v_full;
+
 // ── Q-format multiply: (x · coeff) >>> COEFF_FRAC ──────────────────────
 // Result truncated to STATE_W bits; coefficient magnitudes are bounded
 // (< 2^(COEFF_W-COEFF_FRAC-1)) so the product stays inside the
@@ -222,13 +247,13 @@ always @(*) begin
     // Stage 0: σ₀ += b₁·u − a₁·v
     sigma_next[0] = sigma[0]
                   + mul_q(din_q,  b1_eff)
-                  - mul_q(v_full, a_eff[0]);
+                  - mul_q(v_fb, a_eff[0]);
 
     // Stages 1..N-1: σ_k += c_{k-1}·σ_{k-1} − a_{k+1}·v
     for (k = 1; k < ORDER; k = k + 1) begin
         sigma_next[k] = sigma[k]
                       + mul_q(sigma[k-1], c_eff[k-1])
-                      - mul_q(v_full,     a_eff[k]);
+                      - mul_q(v_fb,       a_eff[k]);
     end
 
     // Resonator feedback. Each g[j] subtracts g[j]·σ_{idx_hi} from
@@ -291,6 +316,7 @@ always @(posedge clk or posedge rst) begin
         din_pending  <= '0;
         dither1_held <= 32'd0;
         dither2_held <= 32'd0;
+        isi_held     <= 16'sd0;
         dout         <= 1'b0;
     end else begin
         if (dvalid)
@@ -299,6 +325,7 @@ always @(posedge clk or posedge rst) begin
             din_held     <= dvalid ? din : din_pending;
             dither1_held <= dither1;
             dither2_held <= dither2;
+            isi_held     <= isi_comp;
             for (iv = 0; iv < ORDER; iv = iv + 1)
                 sigma[iv] <= overload ? '0 : sigma_next[iv];
             dout <= q_bit;

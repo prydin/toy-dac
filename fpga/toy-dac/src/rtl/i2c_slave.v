@@ -6,7 +6,7 @@
 // Minimal I2C-bus target: 7-bit address, single-byte register
 // pointer, single-byte read/write data, no auto-increment (a
 // multi-byte read/write just re-reads/re-writes the same register).
-// Registers 0x00–0x11 exist; 0x03 and 0x0C are read/write, and the
+// Registers 0x00–0x15 exist; 0x03, 0x0C and 0x12–0x15 are read/write, and the
 // remainder are read-only. Never stretches the clock.
 //
 // Multi-byte values are read one register per transaction, so a value
@@ -43,10 +43,14 @@ module i2c_slave #(
     input  wire [7:0]  reg12_rdata, // 0x0C volume attenuation (RW)
     input  wire [31:0] input_rate_rdata, // 0x0D..0x10 input rate (RO)
     input  wire [7:0] input_bits_rdata, // 0x11 observed input precision (RO)
+    input  wire [31:0] isi_rdata,       // 0x12..0x15 ISI compensation L lo/hi, R lo/hi (RW)
     output reg  [7:0]  reg3_wdata = 8'd0,
     output reg         reg3_wr    = 1'b0,  // 1-cycle pulse on write to 0x03
     output reg  [7:0]  reg12_wdata = 8'd0,
-    output reg         reg12_wr    = 1'b0  // 1-cycle pulse on write to 0x0C
+    output reg         reg12_wr    = 1'b0, // 1-cycle pulse on write to 0x0C
+    output reg  [1:0]  isi_waddr   = 2'd0, // 0x12..0x15 minus 0x12
+    output reg  [7:0]  isi_wdata   = 8'd0,
+    output reg         isi_wr      = 1'b0  // 1-cycle pulse on write to 0x12..0x15
 );
 
     localparam S_IDLE       = 4'd0;
@@ -111,14 +115,20 @@ module i2c_slave #(
             8'd15:   reg_rdata_mux = input_rate_snapshot[23:16];
             8'd16:   reg_rdata_mux = input_rate_snapshot[31:24];
             8'd17:   reg_rdata_mux = input_bits_rdata;
+            8'd18:   reg_rdata_mux = isi_rdata[7:0];
+            8'd19:   reg_rdata_mux = isi_rdata[15:8];
+            8'd20:   reg_rdata_mux = isi_rdata[23:16];
+            8'd21:   reg_rdata_mux = isi_rdata[31:24];
             default: reg_rdata_mux = 8'hFF;
         endcase
     endfunction
 
-    wire reg_ptr_writable = (reg_ptr == 8'd3) || (reg_ptr == 8'd12);
+    wire reg_ptr_isi      = (reg_ptr >= 8'd18) && (reg_ptr <= 8'd21);
+    wire reg_ptr_writable = (reg_ptr == 8'd3) || (reg_ptr == 8'd12) || reg_ptr_isi;
     always @(posedge clk) begin
         reg3_wr  <= 1'b0;
         reg12_wr <= 1'b0;
+        isi_wr   <= 1'b0;
         if (rst) begin
             state     <= S_IDLE;
             bit_cnt   <= 4'd0;
@@ -204,9 +214,9 @@ module i2c_slave #(
                             ack_high_seen <= 1'b0;
                             reg_ptr       <= shreg_in;
                             bit_cnt       <= 4'd0;
-                            state         <= (shreg_in > 8'd17) ? S_IDLE : S_WR;
+                            state         <= (shreg_in > 8'd21) ? S_IDLE : S_WR;
                         end else begin
-                            sda_drive <= (shreg_in <= 8'd17);
+                            sda_drive <= (shreg_in <= 8'd21);
                         end
                     end
                     if (scl_rise)
@@ -236,9 +246,13 @@ module i2c_slave #(
                                 if (reg_ptr == 8'd3) begin
                                     reg3_wdata <= shreg_in;
                                     reg3_wr    <= 1'b1;
-                                end else begin
+                                end else if (reg_ptr == 8'd12) begin
                                     reg12_wdata <= shreg_in;
                                     reg12_wr    <= 1'b1;
+                                end else begin
+                                    isi_waddr   <= reg_ptr[1:0] - 2'd2;
+                                    isi_wdata   <= shreg_in;
+                                    isi_wr      <= 1'b1;
                                 end
                             end
                             bit_cnt <= 4'd0;

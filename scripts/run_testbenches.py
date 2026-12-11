@@ -41,6 +41,7 @@ TESTBENCHES = {
     "fifo_fullness_tb":       ("fifo_fullness_tb.v",
                                ["registers.v", "i2c_slave.v", "fractional_asrc.v"], False),
     "servo_regs_coherent_tb": ("servo_regs_coherent_tb.sv", ["registers.v", "i2c_slave.v"], False),
+    "isi_regs_tb":            ("isi_regs_tb.sv", ["registers.v", "i2c_slave.v"], False),
     "input_rate_tb":          ("input_rate_tb.sv", ["registers.v", "i2c_slave.v"], False),
     "input_bits_i2s_tb":      ("input_bits_i2s_tb.sv",
                                ["registers.v", "i2c_slave.v", "i2s.v"], False),
