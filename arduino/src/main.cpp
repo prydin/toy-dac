@@ -34,6 +34,10 @@ constexpr uint8_t kDACAdjustmentRegister2 = 8;
 constexpr uint8_t kDACAdjustmentRegister3 = 9;
 constexpr uint8_t kDACVolumetRegister = 12;
 constexpr uint8_t kDACInputBitsRegister = 17;
+// ISI compensation, signed 16-bit little-endian per channel. Write the low
+// byte first; the high-byte write makes the value take effect.
+constexpr uint8_t kDACIsiLeftRegister = 18;   // 0x12 (lo), 0x13 (hi)
+constexpr uint8_t kDACIsiRightRegister = 20;  // 0x14 (lo), 0x15 (hi)
 
 
 // Control bits for the DAC
@@ -44,7 +48,8 @@ constexpr uint8_t kDACControlOutputMute = 3;
 constexpr uint8_t kDACControlInputMute = 4;
 constexpr uint8_t kDACControlAttenuation = 5;
 constexpr uint8_t kDACControlAttenuationMask = 0x03 << kDACControlAttenuation;
-constexpr uint8_t kDACControlNRZ = 7;
+// Bit 7 set = return-to-zero output coding on (default 0 = normal NRZ output).
+constexpr uint8_t kDACControlRZ = 7;
 
 // Timeout before settings changes are applied to EEPROM
 constexpr time_t kSettingsChangeTimeout = 1000; // in milliseconds
@@ -265,6 +270,74 @@ void setOutputMute(bool enable)
     // printOutputMute(enable);
 }
 
+bool readIsi(uint8_t reg, int16_t &value)
+{
+    uint8_t lo, hi;
+    if (!readDACRegister(reg, lo) || !readDACRegister(reg + 1, hi)) {
+        return false;
+    }
+    value = static_cast<int16_t>((static_cast<uint16_t>(hi) << 8) | lo);
+    return true;
+}
+
+bool writeIsi(uint8_t reg, int16_t value)
+{
+    const uint16_t raw = static_cast<uint16_t>(value);
+    // Low byte first: it is staged until the high byte commits both.
+    return writeDACRegister(reg, raw & 0xFF) && writeDACRegister(reg + 1, raw >> 8);
+}
+
+void printIsi()
+{
+    int16_t left, right;
+    if (readIsi(kDACIsiLeftRegister, left) && readIsi(kDACIsiRightRegister, right)) {
+        Serial.printf("ISI comp: L=%d R=%d\n", left, right);
+    } else {
+        Serial.println("ISI comp: could not read DAC registers.");
+    }
+}
+
+// Handles the ISI compensation commands. Returns false for other commands.
+bool processIsiCommand(int command)
+{
+    static int16_t step = 8;
+    uint8_t reg;
+    int16_t delta;
+    switch (command) {
+    case '[': reg = kDACIsiLeftRegister;  delta = -step; break;
+    case ']': reg = kDACIsiLeftRegister;  delta = step;  break;
+    case '{': reg = kDACIsiRightRegister; delta = -step; break;
+    case '}': reg = kDACIsiRightRegister; delta = step;  break;
+    case 'k':
+        step = (step >= 512) ? 1 : step * 8;
+        Serial.printf("ISI step: %d\n", step);
+        return true;
+    case 'z':
+        if (!writeIsi(kDACIsiLeftRegister, 0) || !writeIsi(kDACIsiRightRegister, 0)) {
+            Serial.println("ISI comp: write failed.");
+        }
+        printIsi();
+        return true;
+    case 'c':
+        printIsi();
+        return true;
+    default:
+        return false;
+    }
+    int16_t value;
+    if (!readIsi(reg, value)) {
+        Serial.println("ISI comp: read failed.");
+        return true;
+    }
+    const int32_t next = constrain(static_cast<int32_t>(value) + delta, -32768, 32767);
+    if (!writeIsi(reg, static_cast<int16_t>(next))) {
+        Serial.println("ISI comp: write failed.");
+        return true;
+    }
+    printIsi();
+    return true;
+}
+
 void processSerialCommand()
 {
     if (Serial.available() == 0) {
@@ -275,8 +348,12 @@ void processSerialCommand()
     if (command == '\r' || command == '\n' || command == ' ' || command == '\t') {
         return;
     }
-    if (command != 'n' && command != 'a' && command != 'd' && command != 'i') {
-        Serial.println("Unknown command. Use n: toggle NRZ, a: cycle attenuation, d: toggle dither, i: toggle ASRC bypass.");
+    if (processIsiCommand(command)) {
+        return;
+    }
+    if (command != 'r' && command != 'a' && command != 'd' && command != 'i') {
+        Serial.println("Unknown command. Use r: toggle RZ, a: cycle attenuation, d: toggle dither, i: toggle ASRC bypass,");
+        Serial.println("[ ] { } k z c: ISI compensation (left -/+, right -/+, step, zero, show).");
         return;
     }
 
@@ -287,8 +364,8 @@ void processSerialCommand()
     }
 
     switch (command) {
-    case 'n':
-        controlValue ^= 1 << kDACControlNRZ;
+    case 'r':
+        controlValue ^= 1 << kDACControlRZ;
         break;
     case 'a': {
         const uint8_t attenuation = ((controlValue >> kDACControlAttenuation) + 1) & 0x03;
@@ -310,8 +387,9 @@ void processSerialCommand()
     }
 
     switch (command) {
-    case 'n':
-        Serial.println((controlValue & (1 << kDACControlNRZ)) ? "NRZ: on" : "NRZ: off");
+    case 'r':
+        // Bit set means RZ coding is on; clear means normal NRZ output.
+        Serial.println((controlValue & (1 << kDACControlRZ)) ? "RZ: on" : "RZ: off");
         break;
     case 'a': {
         const uint8_t attenuation = (controlValue & kDACControlAttenuationMask) >>
@@ -418,7 +496,8 @@ void setup()
     setOutputMute(false);
     userSettings.inhibitInterpolation = false;
     setInhibitInterpolation(userSettings.inhibitInterpolation);
-    Serial.println("Serial commands: n: toggle NRZ, a: cycle attenuation (0, 1, 2, 3.2 dB), d: toggle dither, i: toggle ASRC bypass.");
+    Serial.println("Serial commands: r: toggle RZ, a: cycle attenuation (0, 1, 2, 3.2 dB), d: toggle dither, i: toggle ASRC bypass.");
+    Serial.println("ISI compensation: [ ] left -/+, { } right -/+, k: cycle step (1/8/64/512), z: zero both, c: show.");
 }
 
 void loop()
