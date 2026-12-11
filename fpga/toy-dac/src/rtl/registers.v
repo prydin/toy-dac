@@ -10,7 +10,7 @@
 //   - single-byte register pointer, no auto-increment
 //   - register read: START, slave addr + R, then read 1 byte
 //   - register write: START, slave addr + W, reg pointer, data byte
-//   - registers 0x03, 0x0C and 0x12..0x15 are writable; the others are read-only
+//   - registers 0x03, 0x0C and 0x12..0x16 are writable; the others are read-only
 //
 // Register 0x00 — RATE_STATUS (RO)
 //   Bit 7: family flag, 0 = 44.1 kHz family, 1 = 48 kHz family
@@ -94,6 +94,14 @@
 //   when the high byte is written. Reads return the active value.
 //   Tune on the bench for minimum H2; the sign depends on the hardware.
 //
+// Register 0x16 — TEST (RW, diagnostic, resets to 0)
+//   Bit 0: silence left channel (its modulator input is forced to zero;
+//          the modulator keeps running, so the outputs carry idle noise)
+//   Bit 1: silence right channel (same for the right modulator)
+//   Bits 7:2: reserved, write 0
+//   Lets a single-channel tone test show how much of a channel's H2 and
+//   noise comes from the other channel through analog coupling.
+//
 // Notes:
 //   - This interface uses the open-drain SDA line and does not clock-stretch.
 //   - The slave is intentionally a minimal protocol implementation: no
@@ -135,7 +143,8 @@ module registers #(
     output reg          volume_update_toggle = 1'b0,
     output reg  signed [15:0] isi_comp_l = 16'sd0,
     output reg  signed [15:0] isi_comp_r = 16'sd0,
-    output reg          isi_update_toggle = 1'b0
+    output reg          isi_update_toggle = 1'b0,
+    output reg  [1:0]   chan_silence = 2'b00
 );
 
     // 0x00 sample-rate byte: bit7=family (0=44.1k, 1=48k),
@@ -390,6 +399,15 @@ module registers #(
         end
     end
 
+    wire [7:0] i2c_reg22_wdata;
+    wire       i2c_reg22_wr;
+    always @(posedge mclk) begin
+        if (rst)
+            chan_silence <= 2'b00;
+        else if (i2c_reg22_wr)
+            chan_silence <= i2c_reg22_wdata[1:0];
+    end
+
     wire i2c_sda_oe;
     assign i2c_scl = 1'bz;
     assign i2c_sda = i2c_sda_oe ? 1'b0 : 1'bz;
@@ -425,7 +443,10 @@ module registers #(
         .reg12_wr   (i2c_reg12_wr),
         .isi_waddr  (isi_waddr),
         .isi_wdata  (isi_wdata),
-        .isi_wr     (isi_wr)
+        .isi_wr     (isi_wr),
+        .reg22_rdata({6'b0, chan_silence}),
+        .reg22_wdata(i2c_reg22_wdata),
+        .reg22_wr   (i2c_reg22_wr)
     );
 endmodule
 

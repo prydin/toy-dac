@@ -138,6 +138,7 @@ wire        volume_update_toggle;
 wire signed [15:0] isi_comp_l_mclk;
 wire signed [15:0] isi_comp_r_mclk;
 wire        isi_update_toggle;
+wire [1:0]  chan_silence_mclk;
 
 // ASRC diagnostics consumed by the control/status interface.
 wire signed [31:0] asrc_dbg_step_adj;
@@ -751,8 +752,17 @@ registers #(
     .volume_update_toggle(volume_update_toggle),
     .isi_comp_l       (isi_comp_l_mclk),
     .isi_comp_r       (isi_comp_r_mclk),
-    .isi_update_toggle(isi_update_toggle)
+    .isi_update_toggle(isi_update_toggle),
+    .chan_silence     (chan_silence_mclk)
 );
+
+// TEST register bits (static diagnostic levels): a plain 2-FF synchronizer
+// per bit is enough, the two bits are independent.
+(* ASYNC_REG = "TRUE" *) reg [1:0] chan_silence_meta = 2'b00, chan_silence_sclk = 2'b00;
+always @(posedge sclk) begin
+    chan_silence_meta <= chan_silence_mclk;
+    chan_silence_sclk <= chan_silence_meta;
+end
 
 // ISI compensation coefficients cross to sclk as 16-bit buses: the mclk
 // registers only change with isi_update_toggle, so sclk copies them once
@@ -889,7 +899,7 @@ dac #(
 ) dac_left (
     .clk(sclk),
     .rst(prst),
-    .din(volume_dout_left),
+    .din(chan_silence_sclk[0] ? {MODULATOR_WORDLENGTH{1'b0}} : volume_dout_left),
     .dvalid(volume_dvalid_left),
     .dither1(dither1),
     .dither2(dither2),
@@ -913,7 +923,7 @@ dac #(
 ) dac_right (
     .clk(sclk),
     .rst(prst),
-    .din(volume_dout_right),
+    .din(chan_silence_sclk[1] ? {MODULATOR_WORDLENGTH{1'b0}} : volume_dout_right),
     .dvalid(volume_dvalid_right),
     .dither1(dither3),
     .dither2(dither4),

@@ -4,7 +4,8 @@
 // Checks the ISI compensation registers 0x12..0x15: reset to zero, a
 // low-byte write is staged and does not change the active value, the
 // high-byte write commits both bytes at once with one toggle, L and R are
-// independent, and reads return the active value.
+// independent, and reads return the active value. Also checks the TEST
+// register 0x16 (per-channel silence bits).
 module isi_regs_tb;
     reg mclk = 0, sclk = 0;
     always #9.26 mclk = ~mclk;      // ~54 MHz
@@ -19,6 +20,7 @@ module isi_regs_tb;
 
     wire signed [15:0] isi_l, isi_r;
     wire isi_tog;
+    wire [1:0] sil;
     tri1 scl, sda;
     reg scl_low = 0, sda_low = 0;
     assign scl = scl_low ? 1'b0 : 1'bz;
@@ -37,7 +39,8 @@ module isi_regs_tb;
         .servo_step_adj(step), .servo_fifo_count(count),
         .i2c_scl(scl), .i2c_sda(sda), .i2c_reg3_wr(), .i2c_reg3_wdata(),
         .volume_target(), .volume_update_toggle(),
-        .isi_comp_l(isi_l), .isi_comp_r(isi_r), .isi_update_toggle(isi_tog)
+        .isi_comp_l(isi_l), .isi_comp_r(isi_r), .isi_update_toggle(isi_tog),
+        .chan_silence(sil)
     );
 
     task start_bus;
@@ -114,7 +117,15 @@ module isi_regs_tb;
         if ({b1, b0} !== 16'h0339) begin bad = bad + 1; $display("FAIL R readback %h%h", b1, b0); end
         write_register(8'h12, 8'h00); write_register(8'h13, 8'h00);
         if (isi_l !== 16'sd0) begin bad = bad + 1; $display("FAIL L back to zero"); end
-        if (bad == 0) $display("PASS: ISI compensation registers");
+        if (sil !== 2'b00) begin bad = bad + 1; $display("FAIL silence reset %b", sil); end
+        write_register(8'h16, 8'h02);
+        if (sil !== 2'b10) begin bad = bad + 1; $display("FAIL silence R %b", sil); end
+        read_register(8'h16, b0);
+        if (b0 !== 8'h02) begin bad = bad + 1; $display("FAIL TEST readback %h", b0); end
+        write_register(8'h16, 8'h01);
+        if (sil !== 2'b01) begin bad = bad + 1; $display("FAIL silence L %b", sil); end
+        if (isi_l !== 16'sd0 || isi_r !== 16'sd825) begin bad = bad + 1; $display("FAIL TEST write touched ISI"); end
+        if (bad == 0) $display("PASS: ISI compensation and TEST registers");
         else $display("FAIL: %0d errors", bad);
         $finish;
     end
