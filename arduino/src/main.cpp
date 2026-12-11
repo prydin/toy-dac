@@ -38,6 +38,8 @@ constexpr uint8_t kDACInputBitsRegister = 17;
 // byte first; the high-byte write makes the value take effect.
 constexpr uint8_t kDACIsiLeftRegister = 18;   // 0x12 (lo), 0x13 (hi)
 constexpr uint8_t kDACIsiRightRegister = 20;  // 0x14 (lo), 0x15 (hi)
+// TEST (diagnostic): bit 0 silences the left modulator input, bit 1 the right.
+constexpr uint8_t kDACTestRegister = 22;      // 0x16
 
 
 // Control bits for the DAC
@@ -321,6 +323,23 @@ bool processIsiCommand(int command)
     case 'c':
         printIsi();
         return true;
+    case 's': {
+        // Cycle channel silence: none -> left silent -> right silent -> none.
+        uint8_t test;
+        if (!readDACRegister(kDACTestRegister, test)) {
+            Serial.println("Silence: could not read TEST register.");
+            return true;
+        }
+        const uint8_t current = test & 0x03;
+        const uint8_t next = (current == 0x00) ? 0x01 : (current == 0x01) ? 0x02 : 0x00;
+        if (!writeDACRegister(kDACTestRegister, (test & ~0x03) | next)) {
+            Serial.println("Silence: write failed.");
+            return true;
+        }
+        Serial.println(next == 0x01 ? "Silence: left silent" :
+                       next == 0x02 ? "Silence: right silent" : "Silence: off (both playing)");
+        return true;
+    }
     default:
         return false;
     }
@@ -353,7 +372,7 @@ void processSerialCommand()
     }
     if (command != 'r' && command != 'a' && command != 'd' && command != 'i') {
         Serial.println("Unknown command. Use r: toggle RZ, a: cycle attenuation, d: toggle dither, i: toggle ASRC bypass,");
-        Serial.println("[ ] { } k z c: ISI compensation (left -/+, right -/+, step, zero, show).");
+        Serial.println("[ ] { } k z c: ISI compensation (left -/+, right -/+, step, zero, show), s: cycle channel silence.");
         return;
     }
 
@@ -497,7 +516,7 @@ void setup()
     userSettings.inhibitInterpolation = false;
     setInhibitInterpolation(userSettings.inhibitInterpolation);
     Serial.println("Serial commands: r: toggle RZ, a: cycle attenuation (0, 1, 2, 3.2 dB), d: toggle dither, i: toggle ASRC bypass.");
-    Serial.println("ISI compensation: [ ] left -/+, { } right -/+, k: cycle step (1/8/64/512), z: zero both, c: show.");
+    Serial.println("ISI compensation: [ ] left -/+, { } right -/+, k: cycle step (1/8/64/512), z: zero both, c: show. s: cycle channel silence.");
 }
 
 void loop()
