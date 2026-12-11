@@ -793,6 +793,36 @@ random #(
 wire [31:0] dither1 = dither_en_sclk ? dither1_raw : 32'd0;
 wire [31:0] dither2 = dither_en_sclk ? dither2_raw : 32'd0;
 
+// The right channel has its own dither generators. With shared dither and
+// the same input (DDS tone, mono material) both modulators produced the
+// identical bitstream, which hid any L/R coupling in the analog stage: it
+// only appeared once the streams differed, e.g. as a beat tone whose
+// frequency follows the L/R difference in ISI compensation. Independent
+// dither makes a mono test show the same coupling noise as real stereo.
+wire [31:0] dither3_raw;
+wire [31:0] dither4_raw;
+
+random #(
+    .SEED1(64'h243f6a8885a308d3),
+    .SEED2(64'h13198a2e03707344)
+) rng3 (
+    .clk(sclk),
+    .rst(prst),
+    .dout(dither3_raw)
+);
+
+random #(
+    .SEED1(64'ha4093822299f31d0),
+    .SEED2(64'h082efa98ec4e6c89)
+) rng4 (
+    .clk(sclk),
+    .rst(prst),
+    .dout(dither4_raw)
+);
+
+wire [31:0] dither3 = dither_en_sclk ? dither3_raw : 32'd0;
+wire [31:0] dither4 = dither_en_sclk ? dither4_raw : 32'd0;
+
 
 // The DAC itself
 wire dac_raw_l;
@@ -885,8 +915,8 @@ dac #(
     .rst(prst),
     .din(volume_dout_right),
     .dvalid(volume_dvalid_right),
-    .dither1(dither1),
-    .dither2(dither2),
+    .dither1(dither3),
+    .dither2(dither4),
     .isi_comp(isi_comp_r_sclk),
     .dout(dac_raw_r),
     .bit_load(dac_load_r)
