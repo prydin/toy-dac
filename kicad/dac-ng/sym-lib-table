@@ -2,4 +2,5 @@
 	(version 7)
 	(lib (name "2024-04-04_11-56-51") (type "KiCad") (uri "C:/proj/hdr/pcb/adc_fpga/symbols/2024-04-04_11-56-51.kicad_sym") (options "") (descr ""))
 	(lib (name "Custom") (type "KiCad") (uri "${KIPRJMOD}/Custom.kicad_sym") (options "") (descr ""))
+	(lib (name "ToyDAC_RevB") (type "KiCad") (uri "${KIPRJMOD}/ToyDAC_RevB.kicad_sym") (options "") (descr "Rev-B reclocking parts: 74LVC1G34, 74LVC1G79, 74LVC1G157"))
 )
