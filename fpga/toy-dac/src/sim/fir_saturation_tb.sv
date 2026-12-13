@@ -19,9 +19,9 @@ module fir_saturation_tb;
     localparam real FS = 48000.0;
 
     asrc #(
-        .WIDTH(32), .COEFF_W(18), .PHASES(256), .TAPS(64),
+        .WIDTH(32), .COEFF_W(18), .PHASES(256), .TAPS(80),
         .COEFF_FILE("frac_asrc.mem"), .MCLK_HZ(24_576_000),
-        .OUT_DIV(64), .SAMP_SETPOINT(128), .SERVO_ENABLE(0),
+        .OUT_DIV(64), .SAMP_SETPOINT(89), .SERVO_ENABLE(0),
         .STEP_NOMINAL(32'h2000_0000)
     ) dut (
         .clk(clk), .rst(rst), .enable(1'b1), .step_nominal_in(32'h2000_0000),
@@ -87,9 +87,10 @@ module fir_saturation_tb;
     // The fractional accumulator addition is independently widened to detect wrap.
 `define FRACTION_MON(NAME, ENGINE) \
     wire signed [59:0] NAME``_pre = ($signed(ENGINE.acc) + 60'sd65536) >>> 17; \
-    wire signed [60:0] NAME``_acc_next = \
-        $signed({ENGINE.acc[59], ENGINE.acc}) + \
-        $signed({{11{ENGINE.prod[49]}}, ENGINE.prod}); \
+    wire signed [61:0] NAME``_acc_next = \
+        $signed({{2{ENGINE.acc[59]}}, ENGINE.acc}) + \
+        $signed({{12{ENGINE.prod0[49]}}, ENGINE.prod0}) + \
+        $signed({{12{ENGINE.prod1[49]}}, ENGINE.prod1}); \
     wire signed [60:0] NAME``_round = $signed({ENGINE.acc[59], ENGINE.acc}) + 61'sd65536; \
     reg NAME``_check = 0; \
     reg signed [31:0] NAME``_expected = 0; \
@@ -108,12 +109,16 @@ module fir_saturation_tb;
         .valid(ENGINE.s8_last), \
         .pre({{4{NAME``_pre[59]}}, NAME``_pre}), \
         .wrap((ENGINE.s7_v && !ENGINE.s7_first && \
-              (NAME``_acc_next[60] != NAME``_acc_next[59])) || \
+              (NAME``_acc_next[61:59] != {3{NAME``_acc_next[59]}})) || \
               (ENGINE.s8_last && NAME``_round[60] != NAME``_round[59])) \
     );
+// The emitted-output check needs the expected value captured three
+// cycles earlier for the same input; `measuring` can rise in between,
+// so NAME_captured tracks whether that capture happened.
 `define HB_MON(NAME, FILTER) \
     reg [5:0] NAME``_delay = 0; \
     reg NAME``_check = 0; \
+    reg [2:0] NAME``_captured = 0; \
     reg signed [31:0] NAME``_expected = 0; \
     wire signed [53:0] NAME``_sum = \
         $signed({{3{FILTER.p0_q[50]}}, FILTER.p0_q}) + \
@@ -122,15 +127,16 @@ module fir_saturation_tb;
         $signed({{3{FILTER.p6_q[50]}}, FILTER.p6_q}); \
     wire signed [53:0] NAME``_rounded = NAME``_sum + 54'sd65536; \
     always @(posedge clk) begin \
-        if (rst) begin NAME``_delay <= 0; NAME``_check <= 0; end \
+        if (rst) begin NAME``_delay <= 0; NAME``_check <= 0; NAME``_captured <= 0; end \
         else begin \
             NAME``_delay <= {NAME``_delay[4:0], FILTER.in_valid}; \
+            NAME``_captured <= {NAME``_captured[1:0], measuring && NAME``_delay[2]}; \
             NAME``_check <= measuring && NAME``_delay[2]; \
             if (measuring && NAME``_delay[2]) \
                 NAME``_expected <= clamp_value({{28{FILTER.y_full[35]}}, FILTER.y_full}); \
             if (NAME``_check && FILTER.y_even_q !== NAME``_expected) \
                 $fatal(1, `"Halfband monitor alignment failure: NAME`"); \
-            if (measuring && NAME``_delay[5] && \
+            if (measuring && NAME``_delay[5] && NAME``_captured[2] && \
                 (!FILTER.out_valid || FILTER.out_data !== NAME``_expected)) \
                 $fatal(1, `"Halfband emitted output mismatch: NAME`"); \
         end \
@@ -163,12 +169,12 @@ module fir_saturation_tb;
                 output_gap <= 0;
             end else if (output_gap >= 0) output_gap <= output_gap + 1;
         end
-        if (measuring && (avail_l < 1 || avail_l > 193 || avail_r < 1 || avail_r > 193))
+        if (measuring && (avail_l < 1 || avail_l > 177 || avail_r < 1 || avail_r > 177))
             $fatal(1, "FIFO outside safe range: %0d/%0d", avail_l, avail_r);
         if (measuring && dut.eng_l.s8_last && (^dut.eng_l.acc === 1'bx))
-            $fatal(1, "Unknown ASRC accumulator: sample=%h coeff=%h prod=%h addr=%h/%h",
-                   dut.eng_l.samp_d3, dut.eng_l.coeff_blend, dut.eng_l.prod,
-                   dut.eng_l.coeff_addr_a, dut.eng_l.samp_addr);
+            $fatal(1, "Unknown ASRC accumulator: sample=%h/%h coeff=%h/%h prod=%h/%h addr=%h/%h",
+                   dut.eng_l.samp0_d3, dut.eng_l.samp1_d3, dut.eng_l.blend0, dut.eng_l.blend1,
+                   dut.eng_l.prod0, dut.eng_l.prod1, dut.eng_l.coeff_addr_a, dut.eng_l.samp_addr0);
     end
     integer fd, scenario = 0, level, freq_index, phase_index;
     real freqs [0:2];
@@ -201,7 +207,7 @@ module fir_saturation_tb;
             wait (input_index == 300);
             @(negedge clk);
             if (!dut.eng_l.primed || !dut.eng_r.primed ||
-                avail_l < 1 || avail_l > 193 || avail_r < 1 || avail_r > 193)
+                avail_l < 1 || avail_l > 177 || avail_r < 1 || avail_r > 177)
                 $fatal(1, "ASRC FIFO was not safely primed");
             measuring = 1;
             wait (input_index == 750);

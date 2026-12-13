@@ -47,6 +47,7 @@ TESTBENCHES = {
     "input_attenuator_tb":    ("input_attenuator_tb.v", ["input_attenuator.v"], False),
     "mono_ff_quick_tb":       ("mono_ff_quick_tb.v", ["mono_ff.v"], False),
     "dds_frequency_tb":       ("dds_frequency_tb.sv", ["dds.v"], False),
+    "frac_asrc_response_tb":  ("frac_asrc_response_tb.sv", ["fractional_asrc.v"], False),
     "fir_saturation_tb":      ("fir_saturation_tb.sv",
                                ["asrc.v", "fractional_asrc.v", "frac_servo.v", "halfband_up2.v"], False),
     # Icarus can't elaborate these; run them with --sim xsim --all.

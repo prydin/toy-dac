@@ -574,13 +574,13 @@ asrc #(
     .WIDTH          (I2S_WORDLENGTH),
     .COEFF_W        (18),
     .PHASES         (256),
-    .TAPS           (64),
+    .TAPS           (80),                          // flat to 20 kHz at 44.1k, ~104 dB image rejection
     .COEFF_FILE     ("frac_asrc.mem"),
     .MCLK_HZ        (SCLK_HZ_NOM),
     .OUT_DIV        (ASRC_OUT_DIV),
-    .SAMP_SETPOINT  (128),                         // mid-safe-range. Buffer is 4*TAPS=256 deep but the FIR
-                                                   // can only see samples [C-63, C], so safe range is
-                                                   // samp_avail in [1, 193]. Setpoint=128 leaves ~64 samples
+    .SAMP_SETPOINT  (89),                          // mid-safe-range. Buffer is 256 deep but the FIR
+                                                   // reads samples [C-79, C], so safe range is
+                                                   // samp_avail in [1, 177]. Setpoint=89 leaves ~88 samples
                                                    // of slack on either side for crystal drift before
                                                    // hitting a rail.
     .SERVO_UPDATE_HZ(100),                         // PI loop, slew-limited; see frac_servo.v header
