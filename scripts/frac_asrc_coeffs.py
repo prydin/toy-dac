@@ -18,27 +18,45 @@ the step constant carrying the rate information.
 
 Layout in the .mem file
 -----------------------
-Row major, 18-bit signed two's complement, one hex value per line
-(5 hex digits each, since 18 bits fit in 5 nibbles).
+The prototype is symmetric, so phase k equals phase (PHASES-1-k)
+time-reversed and only phases 0..PHASES/2-1 are stored, plus one
+sentinel row: ROWS = PHASES/2 + 1. Each row of TAPS coefficients is
+split into a "lo" half (taps 0..HT-1) and a "hi" half (taps
+HT..TAPS-1), HT = TAPS/2, and each ROM word packs the pair
+{hi[c], lo[c]} = {tap HT+c, tap c} as 2*COEFF_BITS bits, one hex word
+per line (9 hex digits for 18-bit coefficients):
 
-  row 0   : phase  0 taps[0..TAPS-1]
-  row 1   : phase  1 taps[0..TAPS-1]
-  ...
-  row 255 : phase 255 taps[0..TAPS-1]
-  row 256 : phase   0 taps[1..TAPS-1, 0]   ← sentinel (poly[0] left-
-                                            shifted by one tap; new
-                                            last tap is zero)
+  word r*HT + c  =  {row r tap HT+c, row r tap c}
+
+  rows 0..PHASES/2-1 : phases 0..PHASES/2-1
+  row  PHASES/2      : sentinel = phase 0 left-shifted by one tap
+
+The RTL runs two MAC lanes (lane 0: taps 0..HT-1, lane 1: taps
+HT..TAPS-1) so one word read serves both lanes. Phase p >= PHASES/2
+reads row PHASES-1-p at column HT-1-c with the two halves swapped,
+because reversing a row maps tap c onto tap TAPS-1-c.
 
 The sentinel lets the lerp engine read phase i and phase i+1 without
 a wrap-around branch when i = PHASES-1. The mathematically correct
 neighbour for phase 255 is "phase 0 of the *next* input sample". When
 applied to the SAME sample window [origin..origin-T+1] used by the
 primary phase, this is equivalent to phase-0 coefficients with tap
-indices shifted by +1 — i.e. tap j of the sentinel is poly[0][j+1]
+indices shifted by +1 -- i.e. tap j of the sentinel is poly[0][j+1]
 for j < T-1, and tap (T-1) is zero. Without this shift the lerp at
 the wrap boundary blends two filters at the same window position and
-introduces error proportional to alpha * input-slope (~−26 dBFS for
+introduces error proportional to alpha * input-slope (~-26 dBFS for
 a half-FS 1 kHz tone), visible as periodic spurs in the output.
+
+Passband and length
+-------------------
+cutoff_frac is the centre of the Kaiser transition band, as a fraction
+of Fs_in/2. The full 20 kHz band at 44.1 kHz needs the response flat to
+0.4535 Fs_in and >= ~100 dB rejection from 0.5465 Fs_in (the first
+image of 20 kHz), a transition of only 0.093 Fs_in. 64 taps/phase
+cannot do both (best Kaiser compromise is ~90 dB); 80 taps/phase with
+cutoff_frac 0.99 is flat to 20 kHz within 0.001 dB with ~104 dB image
+rejection, which is the 18-bit coefficient quantisation floor. The
+older 64-tap, cutoff_frac 0.9 table was -7.7 dB at 20 kHz.
 """
 
 from __future__ import annotations
@@ -50,15 +68,18 @@ import numpy as np
 
 
 PHASES_DEFAULT = 256
-TAPS_DEFAULT = 64
+TAPS_DEFAULT = 80
 COEFF_BITS_DEFAULT = 18
-ATTEN_DEFAULT_DB = 100.0
-# With N=8192 (256*32) dense taps and beta for 100 dB, the Kaiser
-# transition width is ~7.8e-4 of dense Nyquist, i.e. ~20% of the 1/256
-# image edge. Center the transition so its high edge sits at the image:
-# cutoff = 1/L - Δ/2  ≈  0.9/L. This keeps the first input image at
-# Fs_in - f_pass safely inside the stopband.
-CUTOFF_FRAC_DEFAULT = 0.9
+# Kaiser beta target. With 80 taps/phase the transition centred at
+# 0.99 * Fs_in/2 spans ~0.45..0.55 Fs_in; 110 dB puts the stopband
+# below the 18-bit quantisation floor (~104 dB) across the image band.
+ATTEN_DEFAULT_DB = 110.0
+# Transition-band centre as a fraction of Fs_in/2 (see "Passband and
+# length" above). Not the passband edge.
+CUTOFF_FRAC_DEFAULT = 0.99
+# Audio band used for verification: 20 kHz at the lowest input rate.
+AUDIO_BAND_HZ = 20_000.0
+FS_IN_MIN_HZ = 44_100.0
 
 
 # ---------------------------------------------------------------------------
@@ -166,135 +187,157 @@ def to_twos_complement_hex(value: int, bits: int) -> str:
 # .mem file emission
 # ---------------------------------------------------------------------------
 
-def write_mem(path: Path, banks_q: np.ndarray, coeff_bits: int,
-              header_lines: list[str]) -> None:
-    """Emit a $readmemh-compatible .mem with sentinel row appended.
+def pack_rows(banks_q: np.ndarray) -> np.ndarray:
+    """Build the stored rows: phases 0..PHASES/2-1 plus the sentinel.
 
-    banks_q has shape (phases, taps_per_phase). Output row order:
-    phase 0, phase 1, ..., phase (phases-1), phase 0_shifted (sentinel).
-
-    The sentinel row represents "phase 0 of the NEXT input sample" so
-    that lerping between phase (phases-1) and the sentinel at the wrap
-    boundary gives an output continuous with the next-sample
-    convolution. Concretely, when convolved with the SAME sample window
-    [origin..origin-T+1] used by the primary phase, the sentinel must
-    behave as if poly[0] were applied to the SHIFTED window
-    [origin+1..origin-T+2]. That is equivalent to taking poly[0]'s tap
-    indices shifted by +1 (sentinel[j] = poly[0][j+1]), with the new
-    last tap (j = T-1) zeroed (no source dense-tap exists past the
-    filter's right edge).
+    Checks that the quantised bank is exactly mirror-symmetric
+    (phase k == phase PHASES-1-k reversed), which the RTL relies on.
     """
     phases, taps = banks_q.shape
+    if phases % 2 or taps % 2:
+        raise ValueError("phases and taps must both be even")
+    mirrored = banks_q[::-1, ::-1]
+    if not np.array_equal(banks_q, mirrored):
+        bad = int(np.count_nonzero(banks_q != mirrored))
+        raise ValueError(f"quantised bank is not mirror-symmetric ({bad} coefficients differ)")
     sentinel = np.zeros((1, taps), dtype=banks_q.dtype)
     sentinel[0, :taps - 1] = banks_q[0, 1:taps]      # left-shift phase 0 by one tap
-    rows = np.concatenate([banks_q, sentinel], axis=0)
+    return np.concatenate([banks_q[: phases // 2], sentinel], axis=0)
+
+
+def unpack_rows(rows: np.ndarray) -> np.ndarray:
+    """Inverse of pack_rows: full (PHASES+1, TAPS) bank, sentinel last."""
+    half = rows.shape[0] - 1
+    lower = rows[:half]
+    return np.concatenate([lower, lower[::-1, ::-1], rows[half:]], axis=0)
+
+
+def mem_words(rows: np.ndarray, coeff_bits: int) -> list[int]:
+    """Pack each row as HT words {tap HT+c, tap c}."""
+    taps = rows.shape[1]
+    ht = taps // 2
+    mask = (1 << coeff_bits) - 1
+    words = []
+    for row in rows:
+        for c in range(ht):
+            words.append(((int(row[ht + c]) & mask) << coeff_bits) | (int(row[c]) & mask))
+    return words
+
+
+def read_mem(path: Path, taps: int, coeff_bits: int) -> np.ndarray:
+    """Read a .mem file back into stored rows (signed ints)."""
+    words = [int(line, 16) for line in path.read_text().splitlines()
+             if line.strip() and not line.startswith("//")]
+    ht = taps // 2
+    mask = (1 << coeff_bits) - 1
+
+    def sx(v: int) -> int:
+        return v - (1 << coeff_bits) if v >> (coeff_bits - 1) else v
+
+    rows = np.zeros((len(words) // ht, taps), dtype=np.int64)
+    for i, w in enumerate(words):
+        r, c = divmod(i, ht)
+        rows[r, c] = sx(w & mask)
+        rows[r, ht + c] = sx((w >> coeff_bits) & mask)
+    return rows
+
+
+def write_mem(path: Path, banks_q: np.ndarray, coeff_bits: int,
+              header_lines: list[str]) -> None:
+    """Emit the packed half-bank as a $readmemh-compatible .mem file."""
+    phases, taps = banks_q.shape
+    rows = pack_rows(banks_q)
+    words = mem_words(rows, coeff_bits)
+    nibbles = (2 * coeff_bits + 3) // 4
+    ht = taps // 2
 
     with path.open("w") as f:
         for line in header_lines:
             f.write(f"// {line}\n")
-        f.write(f"// Phases: {phases} (+1 sentinel), taps/phase: {taps}, "
-                f"coeff width: {coeff_bits} bits signed two's complement\n")
-        f.write(f"// Total entries: {rows.size}\n")
-        for phase_idx, row in enumerate(rows):
-            f.write(f"// --- phase {phase_idx}"
-                    f"{' (sentinel = phase 0)' if phase_idx == phases else ''} ---\n")
-            for v in row:
-                f.write(to_twos_complement_hex(int(v), coeff_bits) + "\n")
+        f.write(f"// Phases: {phases} (rows 0..{phases // 2 - 1} stored, "
+                f"{phases // 2}..{phases - 1} mirrored, row {phases // 2} = sentinel), "
+                f"taps/phase: {taps}, coeff width: {coeff_bits} bits signed\n")
+        f.write(f"// Word = {{tap {ht}+c, tap c}}, {2 * coeff_bits} bits; "
+                f"total words: {len(words)}\n")
+        for r in range(rows.shape[0]):
+            f.write(f"// --- row {r}"
+                    f"{' (sentinel = phase 0 shifted)' if r == phases // 2 else ''} ---\n")
+            for w in words[r * ht:(r + 1) * ht]:
+                f.write(f"{w:0{nibbles}x}\n")
 
 
 # ---------------------------------------------------------------------------
 # Verification (Python golden model)
 # ---------------------------------------------------------------------------
 
-def verify_passband_stopband(h: np.ndarray, phases: int,
-                             coeff_bits: int) -> dict:
-    """Measure achieved passband ripple and stopband attenuation.
+def verify_passband_stopband(banks_q: np.ndarray, coeff_bits: int,
+                             fs_in: float = FS_IN_MIN_HZ,
+                             f_pass: float = AUDIO_BAND_HZ) -> dict:
+    """Measure the as-built response of the quantised bank.
 
-    Evaluates the *dense-domain* prototype as a continuous LPF on the
-    [0, dense_Nyquist] axis. Cutoff target was Fs_in/2 = dense_Nyq /
-    phases.
+    Rebuilds the dense prototype from the quantised polyphase bank and
+    applies the sinc^2 of the linear phase blend, so the numbers are
+    the continuous interpolation kernel the RTL implements. Frequencies
+    below are in units of Fs_in.
+
+      passband : 0 .. f_pass/fs_in  (0.4535 for 20 kHz at 44.1 kHz)
+      images   : k*Fs_in +- f for f in the passband, k >= 1, up to
+                 the dense rate; these are what the filter must reject.
     """
-    # Compute frequency response at high resolution.
-    n_fft = 1 << 15
-    H = np.fft.rfft(h, n_fft)
-    mag_db = 20.0 * np.log10(np.maximum(np.abs(H), 1e-30))
-    freqs_norm = np.linspace(0.0, 1.0, mag_db.size)  # 0 = DC, 1 = Nyq
+    phases, taps = banks_q.shape
+    hq = banks_q.T.reshape(-1).astype(np.float64)    # back to dense order
+    n_fft = 1 << 22
+    H = np.abs(np.fft.rfft(hq, n_fft))
+    f = np.arange(H.size) * (phases / n_fft)
+    mag = H * np.sinc(f / phases) ** 2 / H[0]
+    db = 20.0 * np.log10(np.maximum(mag, 1e-30))
 
-    # Passband: 0..0.8/phases (matches a typical 20 kHz audio band
-    # for Fs_in = 44.1k where Fs_in/2 = 22.05 kHz). Stopband: starts at
-    # 1.0/phases, the first image edge.
-    pb_edge = 0.8 / phases
-    sb_edge = 1.0 / phases
-    pb_mask = freqs_norm <= pb_edge
-    sb_mask = freqs_norm >= sb_edge
-
-    # Normalise to DC gain so passband ripple / stopband attenuation
-    # are meaningful (per-phase normalisation gives DC gain = phases
-    # for the dense prototype).
-    dc_db = mag_db[0]
-    norm_db = mag_db - dc_db
-
-    pb_ripple = float(norm_db[pb_mask].max() - norm_db[pb_mask].min())
-    sb_atten = float(-norm_db[sb_mask].max())  # attenuation is positive
-
-    # Quantisation noise floor estimate: 6.02 * (B-1) - 1.76 dB
-    qn_floor_dbfs = -(6.02 * (coeff_bits - 1) + 1.76)
-
+    fp = f_pass / fs_in
+    pb = f <= fp
+    img = (f >= 1.0 - fp) & (np.abs(f - np.round(f)) <= fp)
     return {
-        "passband_edge_norm": pb_edge,
-        "stopband_edge_norm": sb_edge,
-        "passband_ripple_db": pb_ripple,
-        "stopband_atten_db": sb_atten,
-        "quant_noise_floor_dbfs": qn_floor_dbfs,
+        "passband_edge": fp,
+        "passband_ripple_db": float(db[pb].max() - db[pb].min()),
+        "gain_at_edge_db": float(db[np.argmin(np.abs(f - fp))]),
+        "image_rejection_db": float(-db[img].max()),
+        "quant_noise_floor_dbfs": -(6.02 * (coeff_bits - 1) + 1.76),
     }
 
 
-def simulate_resample(banks_q: np.ndarray, coeff_bits: int,
-                      step: int, n_in: int, sig_freq_norm: float) -> np.ndarray:
-    """Bit-true-ish polyphase + lerp resampling of a sine input.
+def simulate_resample(rows: np.ndarray, coeff_bits: int,
+                      step: int, n_in: int, sig_freq_norm: float,
+                      amplitude: float = 0.5) -> np.ndarray:
+    """Polyphase + lerp resampling of a sine, using the RTL arithmetic.
+
+    rows: the stored rows from pack_rows/read_mem (mirrored phases are
+    expanded here the way the RTL maps them). Alpha is 16 bits with
+    round-half-up, matching fractional_asrc.v. The sample path is float,
+    so this measures the coefficients, not datapath rounding.
 
     sig_freq_norm: input frequency as fraction of Fs_in (0..0.5).
-    step: phase-accumulator step (Q0.32, scaled so 2^32 = one input sample).
-    n_in: number of input samples to feed.
-
-    Returns the resampled output (float, normalised back to ±1).
+    step: phase-accumulator step (Q0.32, 2^32 = one input sample).
+    Returns the resampled output, normalised so unity gain gives the
+    input amplitude.
     """
-    phases, taps = banks_q.shape
-    # Build input ring of size = taps + headroom.
-    x = np.sin(2.0 * np.pi * sig_freq_norm * np.arange(n_in)).astype(np.float64)
-    x_int = np.round(x * (2 ** 23 - 1)).astype(np.int64)  # 24-bit-ish
-
-    # Sentinel row appended for lerp.
-    rows = np.concatenate([banks_q, banks_q[0:1, :]], axis=0)
-
-    coeff_max = (1 << (coeff_bits - 1)) - 1
+    full = unpack_rows(rows)                          # (phases+1, taps)
+    phases, taps = full.shape[0] - 1, full.shape[1]
+    x = amplitude * np.sin(2.0 * np.pi * sig_freq_norm * np.arange(n_in))
+    scale = float(1 << (coeff_bits - 1))
 
     out = []
-    phase_acc = np.uint64(0)
-    rptr = taps - 1  # warmup: need `taps` samples of history before first MAC
+    phase_acc = 0
+    rptr = taps - 1
     while rptr + 1 < n_in:
-        idx = int(phase_acc >> np.uint64(24))            # top 8 bits
-        alpha = int((phase_acc >> np.uint64(16)) & np.uint64(0xff))  # next 8 bits
-
-        c0 = rows[idx]
-        c1 = rows[idx + 1]
-        # Linear blend between phase i and phase i+1.
-        # c_blended = c0 + ((c1 - c0) * alpha) >> 8  (matches RTL intent)
-        blended = c0 + ((c1 - c0) * alpha) // 256
-
-        # Newest-first window: w[0] = x[rptr] (current), w[K-1] = oldest.
-        # phase[k][j] is the coefficient on x[m-j], so dot products line up.
-        window = x_int[rptr - taps + 1: rptr + 1][::-1]
-        # acc is Q(coeff_bits-1) * Q23 → ~Q(coeff_bits+22). Normalise.
-        acc = int(np.dot(window, blended))
-        out.append(acc / (coeff_max * (2 ** 23 - 1)))
-
-        # Advance phase; carry → consume one input sample.
-        new_phase = int(phase_acc) + step
-        carries = new_phase >> 32
-        phase_acc = np.uint64(new_phase & 0xffffffff)
-        rptr += carries
-
+        idx = phase_acc >> 24
+        alpha = (phase_acc >> 8) & 0xFFFF
+        c0 = full[idx]
+        c1 = full[idx + 1]
+        blended = c0 + (((c1 - c0) * alpha + (1 << 15)) >> 16)
+        window = x[rptr - taps + 1: rptr + 1][::-1]
+        out.append(float(np.dot(window, blended)) / scale)
+        phase_acc += step
+        rptr += phase_acc >> 32
+        phase_acc &= 0xFFFFFFFF
     return np.asarray(out)
 
 
@@ -305,6 +348,25 @@ def simulate_resample(banks_q: np.ndarray, coeff_bits: int,
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "fpga" / "toy-dac" / "src" / "rtl" / "frac_asrc.mem"
 
 
+def tone_check(rows: np.ndarray, coeff_bits: int, f_hz: float,
+               fs_in: float = FS_IN_MIN_HZ, ratio: int = 8) -> tuple[float, float]:
+    """Gain (dB) at f_hz and worst spur (dBc) over 0..ratio/2 * fs_in."""
+    step = (1 << 32) // ratio
+    out = simulate_resample(rows, coeff_bits, step, n_in=8192 + rows.shape[1],
+                            sig_freq_norm=f_hz / fs_in)
+    n = len(out)
+    t = np.arange(n) / (ratio * fs_in)
+    win = np.kaiser(n, 20.0)   # ~-150 dB sidelobes
+    ref = np.exp(-2j * np.pi * f_hz * t)
+    amp = 2.0 * abs(np.sum(out * win * ref)) / np.sum(win)
+    spec = np.abs(np.fft.rfft(out * win))
+    spec_db = 20.0 * np.log10(np.maximum(spec, 1e-30) / spec.max())
+    peak = int(np.argmax(spec))
+    mask = np.ones_like(spec_db, dtype=bool)
+    mask[max(0, peak - 24): peak + 25] = False
+    return 20.0 * np.log10(amp / 0.5), float(spec_db[mask].max())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--phases", type=int, default=PHASES_DEFAULT)
@@ -312,9 +374,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bits", type=int, default=COEFF_BITS_DEFAULT,
                         help="Coefficient bit width (signed)")
     parser.add_argument("--atten", type=float, default=ATTEN_DEFAULT_DB,
-                        help="Target stopband attenuation in dB")
+                        help="Kaiser design attenuation in dB")
     parser.add_argument("--cutoff-frac", type=float, default=CUTOFF_FRAC_DEFAULT,
-                        help="Cutoff as fraction of Fs_in/2 (default 0.9)")
+                        help="Transition-band centre as fraction of Fs_in/2 "
+                             f"(default {CUTOFF_FRAC_DEFAULT})")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
                         help="Output .mem path")
     parser.add_argument("--verify", action="store_true",
@@ -326,23 +389,28 @@ def main(argv: list[str] | None = None) -> int:
     banks = polyphase_decompose(h, args.phases)
     banks_q = quantise(banks, args.bits)
 
-    metrics = verify_passband_stopband(h, args.phases, args.bits)
+    m = verify_passband_stopband(banks_q, args.bits)
 
     header = [
         "Fractional-phase ASRC polyphase coefficients",
-        f"Generated by scripts/frac_asrc_coeffs.py",
-        f"Layout: row-major, sentinel = phase-0 left-shifted by one tap",
-        f"Cutoff (frac of Fs_in/2): {args.cutoff_frac}",
-        f"Designed stopband attenuation: {args.atten} dB",
-        f"Achieved passband ripple: {metrics['passband_ripple_db']:.3f} dB "
-        f"(0..{metrics['passband_edge_norm']:.4f} of Fs_in/2 * phases)",
-        f"Achieved stopband attenuation: {metrics['stopband_atten_db']:.2f} dB "
-        f"(>= {metrics['stopband_edge_norm']:.4f} of dense Nyquist)",
-        f"Quantisation noise floor estimate: {metrics['quant_noise_floor_dbfs']:.2f} dBFS",
+        "Generated by scripts/frac_asrc_coeffs.py",
+        "Layout: symmetric half bank + sentinel, two taps per word (see script docstring)",
+        f"Cutoff (transition centre, frac of Fs_in/2): {args.cutoff_frac}",
+        f"Kaiser design attenuation: {args.atten} dB",
+        f"Passband 0..{m['passband_edge']:.4f} Fs_in (20 kHz at 44.1 kHz): "
+        f"ripple {m['passband_ripple_db']:.4f} dB, gain at edge {m['gain_at_edge_db']:.4f} dB",
+        f"Image rejection (k*Fs_in +- passband, incl. lerp): {m['image_rejection_db']:.1f} dB",
+        f"Quantisation noise floor estimate: {m['quant_noise_floor_dbfs']:.2f} dBFS",
     ]
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_mem(args.out, banks_q, args.bits, header)
+
+    # The file must read back to the same bank the RTL is meant to see.
+    rows = read_mem(args.out, args.taps, args.bits)
+    full = unpack_rows(rows)
+    if not np.array_equal(full[:args.phases], banks_q):
+        raise SystemExit("read-back of the .mem file does not match the bank")
 
     if not args.quiet:
         print(f"wrote {args.out}")
@@ -350,26 +418,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {line}")
 
     if args.verify:
-        # Resample a 1 kHz tone at 44.1 kHz input to 1.6875 MHz output.
-        # step = round((Fs_in / Fs_out) * 2**32)
-        fs_in = 44_100
-        fs_out = 1_687_500
-        step = int(round((fs_in / fs_out) * (1 << 32)))
-        sig_norm = 1_000.0 / fs_in
-        out = simulate_resample(banks_q, args.bits, step, n_in=4096,
-                                sig_freq_norm=sig_norm)
-        # FFT spur level relative to fundamental
-        spec = np.abs(np.fft.rfft(out * np.hanning(len(out))))
-        spec_db = 20.0 * np.log10(np.maximum(spec, 1e-30) / spec.max())
-        # Find spurs outside the bin around the fundamental.
-        peak_bin = int(np.argmax(spec))
-        mask = np.ones_like(spec_db, dtype=bool)
-        mask[max(0, peak_bin - 4): peak_bin + 5] = False
-        worst_spur = float(spec_db[mask].max())
-        if not args.quiet:
-            print("Resampling sanity check (1 kHz @ 44.1k → 1.6875M):")
-            print(f"  worst spur outside fundamental: {worst_spur:.1f} dBc "
-                  f"({len(out)} output samples)")
+        print("Resampling check (44.1 kHz in, 8x out, -6 dBFS tone):")
+        for f_hz in (1_000.0, 10_000.0, 18_000.0, 20_000.0):
+            gain, spur = tone_check(rows, args.bits, f_hz)
+            print(f"  {f_hz / 1000:5.1f} kHz: gain {gain:+.4f} dB, "
+                  f"worst spur {spur:.1f} dBc")
 
     return 0
 

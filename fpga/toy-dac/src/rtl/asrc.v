@@ -25,7 +25,7 @@
 //                └── out_strobe (clk / OUT_DIV counter)
 //
 // Each `fractional_asrc` instance owns its own input ring buffer
-// (4*TAPS = 256 samples deep), polyphase ROM, MAC engine, and phase
+// (SAMP_DEPTH = 256 samples deep), polyphase ROM, MAC engine, and phase
 // accumulator. They share a single `step` value driven by `frac_servo`
 // and a common `out_strobe`, so L and R consume input samples in
 // lockstep and produce output samples on the same grid.
@@ -49,14 +49,16 @@ module asrc #(
     parameter integer WIDTH         = 32,
     parameter integer COEFF_W       = 18,
     parameter integer PHASES        = 256,
-    parameter integer TAPS          = 64,
+    parameter integer TAPS          = 80,                 // even; two MAC lanes, so TAPS/2 <= OUT_DIV
     parameter         COEFF_FILE    = "frac_asrc.mem",
     parameter integer MCLK_HZ       = 54_000_000,         // frequency of clk (root.v passes sclk)
     parameter integer OUT_DIV       = 64,                 // Fs_out = clk / OUT_DIV
-    // PI servo target: depth of the engine's internal ring buffer.
-    // Ring is 4*TAPS = 256 deep; safe operating range is
-    // [1, SAMP_DEPTH - TAPS + 1] = [1, 193]; mid is the natural setpoint.
-    parameter integer SAMP_SETPOINT = 2 * TAPS,    // mid-depth of 4*TAPS ring
+    // Depth of each engine's internal ring buffer (power of two).
+    parameter integer SAMP_DEPTH    = 256,
+    // PI servo target: samples_avail of the engine's ring buffer. The
+    // safe operating range is [1, SAMP_DEPTH - TAPS + 1] = [1, 177] for
+    // TAPS=80; its middle (89) is the natural setpoint.
+    parameter integer SAMP_SETPOINT = (SAMP_DEPTH - TAPS + 2) / 2,
     // PI servo update rate. 100 Hz is fine in real hardware; bumping
     // to 1000+ Hz makes simulation testbenches converge in ms.
     parameter integer SERVO_UPDATE_HZ = 100,
@@ -129,10 +131,9 @@ module asrc #(
     wire [31:0] step_eff;
 
     // Servo only sees the low bits of samples_avail (it cannot exceed
-    // the ring-buffer depth SAMP_DEPTH = 4*TAPS in normal operation,
-    // but cap defensively so a transient overshoot can't garble the
-    // servo's error math).
-    localparam integer SAMP_DEPTH = 4 * TAPS;
+    // the ring-buffer depth SAMP_DEPTH in normal operation, but cap
+    // defensively so a transient overshoot can't garble the servo's
+    // error math).
     wire [$clog2(SAMP_DEPTH+1)-1:0] servo_fifo_count_narrow;
     wire [$clog2(SAMP_DEPTH+1)-1:0] samp_avail_clamped =
         (samp_avail_l > SAMP_DEPTH[15:0]) ? SAMP_DEPTH[$clog2(SAMP_DEPTH+1)-1:0]
@@ -164,7 +165,9 @@ module asrc #(
     // ── Stereo fractional ASRC engines ───────────────────────
     // Both engines share `step` and `out_strobe`, so they consume
     // input samples in lockstep. Each owns its own coefficient
-    // ROM (loaded from the same .mem file).
+    // ROM (loaded from the same .mem file). Each engine runs two MAC
+    // lanes, so one output takes TAPS/2 (+7 pipeline) cycles, which
+    // must fit in OUT_DIV.
     wire signed [WIDTH-1:0] dout_l;
     wire signed [WIDTH-1:0] dout_r;
     wire                    dvalid_l;
@@ -177,7 +180,9 @@ module asrc #(
         .COEFF_W   (COEFF_W),
         .PHASES    (PHASES),
         .TAPS      (TAPS),
-        .COEFF_FILE(COEFF_FILE)
+        .COEFF_FILE(COEFF_FILE),
+        .SAMP_DEPTH   (SAMP_DEPTH),
+        .SAMP_SETPOINT(SAMP_SETPOINT)
     ) eng_l (
         .clk              (clk),
         .rst              (rst),
@@ -199,7 +204,9 @@ module asrc #(
         .COEFF_W   (COEFF_W),
         .PHASES    (PHASES),
         .TAPS      (TAPS),
-        .COEFF_FILE(COEFF_FILE)
+        .COEFF_FILE(COEFF_FILE),
+        .SAMP_DEPTH   (SAMP_DEPTH),
+        .SAMP_SETPOINT(SAMP_SETPOINT)
     ) eng_r (
         .clk              (clk),
         .rst              (rst),
