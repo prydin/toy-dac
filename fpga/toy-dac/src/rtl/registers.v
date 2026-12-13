@@ -22,8 +22,11 @@
 //   current audio family classification.
 //
 // Register 0x01 — FIFO_FULLNESS (RO)
-//   8-bit scaled FIFO occupancy from the ASRC ring buffer.
-//   0x00 = empty, 0xFF = full or saturated, mapped from asrc_samp_avail_l.
+//   8-bit scaled FIFO occupancy from the ASRC ring buffer, scaled so the
+//   servo setpoint (FIFO_SETPOINT samples) reads 0x80 = 50%:
+//   asrc_samp_avail_l * 128 / FIFO_SETPOINT, saturated at 0xFF. With the
+//   setpoint at 89, 0xFF is reached at ~177 samples, the top of the ASRC's
+//   safe range. The raw count is in 0x0A/0x0B.
 //   Crosses from sclk to mclk in the same handshake mailbox as 0x04..0x0B,
 //   so every bit belongs to the same sample.
 //
@@ -93,7 +96,9 @@
 //     auto-increment, no multiple-byte burst reads, and no slave clock stretch.
 module registers #(
     parameter integer SCLK_HZ_NOM = 22_579_200,
-    parameter integer SCLK_HZ_48 = 24_576_000
+    parameter integer SCLK_HZ_48 = 24_576_000,
+    // ASRC servo setpoint (samples). Register 0x01 reads 50% here.
+    parameter integer FIFO_SETPOINT = 89
 )(
     input  wire        mclk,
     input  wire        rst,
@@ -247,8 +252,14 @@ module registers #(
     // mclk has copied it and returned the toggle. One round trip takes a
     // handful of clocks, so the registers still track the servo closely.
     localparam integer DIAG_W = 72;
+    // avail * 128 / FIFO_SETPOINT as a multiply by a Q8 reciprocal,
+    // rounded; anything at or above 2*FIFO_SETPOINT saturates.
+    localparam integer FULL_K = (128 * 256 + FIFO_SETPOINT / 2) / FIFO_SETPOINT;
+    wire [8:0]  fifo_avail_clamp =
+        (asrc_samp_avail_l > 16'd511) ? 9'd511 : asrc_samp_avail_l[8:0];
+    wire [18:0] fifo_fullness_q8 = fifo_avail_clamp * FULL_K[9:0] + 19'd128;
     wire [7:0] fifo_fullness_sclk =
-        (asrc_samp_avail_l > 16'd255) ? 8'hFF : asrc_samp_avail_l[7:0];
+        (fifo_fullness_q8[18:8] > 11'd255) ? 8'hFF : fifo_fullness_q8[15:8];
     wire [DIAG_W-1:0] diag_sclk =
         {fifo_fullness_sclk, servo_fifo_count, servo_step_adj, servo_error};
     reg [DIAG_W-1:0] diag_mailbox = 0;

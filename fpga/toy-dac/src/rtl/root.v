@@ -63,6 +63,9 @@ localparam integer MCLK_HZ          = 54_000_000;
 // DDS reference frequency for the 44.1 kHz oscillator family.
 localparam integer SCLK_HZ_NOM       = 22_579_200;
 localparam integer ASRC_OUT_DIV      = 64;
+// ASRC ring-buffer setpoint (samples): middle of the safe range [1, 177]
+// for TAPS=80 in a 256-deep ring. Also scales the FIFO_FULLNESS register.
+localparam integer ASRC_SAMP_SETPOINT = 89;
 localparam integer SAMPLE_DIV        = 512;
 localparam [31:0]  STEP_NOMINAL_ASRC = 32'h2000_0000;  // round(2^32/8)
 
@@ -578,7 +581,7 @@ asrc #(
     .COEFF_FILE     ("frac_asrc.mem"),
     .MCLK_HZ        (SCLK_HZ_NOM),
     .OUT_DIV        (ASRC_OUT_DIV),
-    .SAMP_SETPOINT  (89),                          // mid-safe-range. Buffer is 256 deep but the FIR
+    .SAMP_SETPOINT  (ASRC_SAMP_SETPOINT),          // mid-safe-range. Buffer is 256 deep but the FIR
                                                    // reads samples [C-79, C], so safe range is
                                                    // samp_avail in [1, 177]. Setpoint=89 leaves ~88 samples
                                                    // of slack on either side for crystal drift before
@@ -704,7 +707,8 @@ end
 // live in registers.v.
 
 registers #(
-    .SCLK_HZ_NOM(SCLK_HZ_NOM)
+    .SCLK_HZ_NOM(SCLK_HZ_NOM),
+    .FIFO_SETPOINT(ASRC_SAMP_SETPOINT)
 ) registers_inst (
     .mclk             (mclk),
     .rst              (rst),
