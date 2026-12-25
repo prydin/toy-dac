@@ -15,7 +15,7 @@
 //   After 2nd halfband     = 4 × Fs_out         = 32 × fs  (1.4112 / 1.536 MHz)
 //   After 3rd halfband     = 8 × Fs_out         = 64 × fs  (2.8224 / 3.072 MHz) ← dac_dv_*
 //
-// Each halfband is a symmetric 15-tap FIR (4 DSP48); the passthrough
+// Each halfband is a symmetric 15-tap FIR (one shared multiplier, 2 DSP48); the passthrough
 // "odd" branch is a pure delayed sample (h[7] = 1.0).
 //
 //                ▲   ▲

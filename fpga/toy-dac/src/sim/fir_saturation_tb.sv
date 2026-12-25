@@ -114,41 +114,32 @@ module fir_saturation_tb;
               (NAME``_acc_next[61:59] != {3{NAME``_acc_next[59]}})) || \
               (ENGINE.s8_last && NAME``_round[60] != NAME``_round[59])) \
     );
-// The emitted-output check needs the expected value captured three
-// cycles earlier for the same input; `measuring` can rise in between,
-// so NAME_captured tracks whether that capture happened.
+// The filter runs its four products through one shared multiplier: `acc`
+// holds the rounded sum when cnt reaches EMIT_DELAY, and the clamped value is
+// emitted one cycle later. Each accumulator add is independently widened by
+// one bit to detect wrap.
 `define HB_MON(NAME, FILTER) \
-    reg [5:0] NAME``_delay = 0; \
     reg NAME``_check = 0; \
-    reg [2:0] NAME``_captured = 0; \
     reg signed [31:0] NAME``_expected = 0; \
-    wire signed [53:0] NAME``_sum = \
-        $signed({{3{FILTER.p0_q[50]}}, FILTER.p0_q}) + \
-        $signed({{3{FILTER.p2_q[50]}}, FILTER.p2_q}) + \
-        $signed({{3{FILTER.p4_q[50]}}, FILTER.p4_q}) + \
-        $signed({{3{FILTER.p6_q[50]}}, FILTER.p6_q}); \
-    wire signed [53:0] NAME``_rounded = NAME``_sum + 54'sd65536; \
+    wire NAME``_done = FILTER.active && (FILTER.cnt == FILTER.EMIT_DELAY); \
+    wire signed [53:0] NAME``_acc_next = \
+        (FILTER.p_first ? 54'sd65536 : $signed({FILTER.acc[52], FILTER.acc})) + \
+        $signed({{3{FILTER.p_q[50]}}, FILTER.p_q}); \
     always @(posedge clk) begin \
-        if (rst) begin NAME``_delay <= 0; NAME``_check <= 0; NAME``_captured <= 0; end \
+        if (rst) NAME``_check <= 0; \
         else begin \
-            NAME``_delay <= {NAME``_delay[4:0], FILTER.in_valid}; \
-            NAME``_captured <= {NAME``_captured[1:0], measuring && NAME``_delay[2]}; \
-            NAME``_check <= measuring && NAME``_delay[2]; \
-            if (measuring && NAME``_delay[2]) \
+            NAME``_check <= measuring && NAME``_done; \
+            if (measuring && NAME``_done) \
                 NAME``_expected <= clamp_value({{28{FILTER.y_full[35]}}, FILTER.y_full}); \
-            if (NAME``_check && FILTER.y_even_q !== NAME``_expected) \
-                $fatal(1, `"Halfband monitor alignment failure: NAME`"); \
-            if (measuring && NAME``_delay[5] && NAME``_captured[2] && \
+            if (NAME``_check && \
                 (!FILTER.out_valid || FILTER.out_data !== NAME``_expected)) \
                 $fatal(1, `"Halfband emitted output mismatch: NAME`"); \
         end \
     end \
     fir_monitor NAME ( \
         .clk(clk), .rst(rst), .measuring(measuring), \
-        .valid(NAME``_delay[2]), .pre({{28{FILTER.y_full[35]}}, FILTER.y_full}), \
-        .wrap(NAME``_delay[2] && \
-              ((NAME``_sum[53] != NAME``_sum[52]) || \
-               (NAME``_rounded[53] != NAME``_rounded[52]))) \
+        .valid(NAME``_done), .pre({{28{FILTER.y_full[35]}}, FILTER.y_full}), \
+        .wrap(FILTER.p_v && (NAME``_acc_next[53] != NAME``_acc_next[52])) \
     );
 
     `FRACTION_MON(fl, dut.eng_l)

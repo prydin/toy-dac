@@ -46,7 +46,11 @@ module dds #(
     end
 
     // 1024-entry × 18-bit signed sine LUT, populated at elaboration time.
-    reg signed [17:0] sine_lut [0:1023];
+    // Ask for block RAM: Vivado otherwise builds the table from ~500 LUTs.
+    // In the full design this only works with the synthesis option
+    // -max_bram 110. Early in synthesis Vivado overestimates block RAM use
+    // (102 RAMB18 of 90) and then moves this table back to LUTs.
+    (* rom_style = "block" *) reg signed [17:0] sine_lut [0:1023];
     integer i;
     real    pi;
     initial begin
