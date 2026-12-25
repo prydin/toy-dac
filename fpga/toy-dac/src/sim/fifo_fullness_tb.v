@@ -60,6 +60,17 @@ module fifo_fullness_tb;
 
     integer failures = 0;
 
+    // Register 0x01 encoding: count * 128 / setpoint (89), rounded,
+    // saturated at 0xFF, so the setpoint reads 0x80 = 50%.
+    function [7:0] expect_fullness(input integer value);
+        integer v, q;
+        begin
+            v = (value > 511) ? 511 : value;
+            q = (v * ((128 * 256 + 44) / 89) + 128) >> 8;
+            expect_fullness = (q > 255) ? 8'hff : q[7:0];
+        end
+    endfunction
+
     task set_count(input integer value);
         begin
             @(negedge clk);
@@ -68,10 +79,9 @@ module fifo_fullness_tb;
             // flight, then one full request/ack round trip.
             repeat (12) @(posedge clk);
             #1;
-            if (fullness !== ((value > 255) ? 8'hff : value[7:0])) begin
+            if (fullness !== expect_fullness(value)) begin
                 $display("FAIL count=%0d fullness=0x%02x expected=0x%02x",
-                         value, fullness,
-                         ((value > 255) ? 8'hff : value[7:0]));
+                         value, fullness, expect_fullness(value));
                 failures = failures + 1;
             end else begin
                 $display("PASS count=%0d fullness=0x%02x", value, fullness);
@@ -86,19 +96,21 @@ module fifo_fullness_tb;
         prst = 1'b0;
 
         set_count(0);
-        set_count(127);
-        set_count(128);
-        set_count(129);
+        set_count(1);
+        set_count(89);
+        set_count(177);
+        set_count(178);
         set_count(255);
         set_count(256);
         set_count(300);
+        set_count(600);
 
-        // Drain through the reported 50% boundary.
-        set_count(130);
-        set_count(129);
-        set_count(128);
-        set_count(127);
-        set_count(126);
+        // Drain through the reported 50% boundary (setpoint 89).
+        set_count(91);
+        set_count(90);
+        set_count(89);
+        set_count(88);
+        set_count(87);
 
         if (failures == 0)
             $display("PASS: all FIFO fullness encoding checks passed");

@@ -90,7 +90,7 @@ module asrc_spur_tb;
         .COEFF_FILE("src/rtl/frac_asrc.mem"),
         .MCLK_HZ(SCLK_HZ),
         .OUT_DIV(64),
-        .SAMP_SETPOINT(128),
+        .SAMP_SETPOINT(89),
         .SERVO_UPDATE_HZ(100),
         .SERVO_ENABLE(1),
         .STEP_NOMINAL(STEP_NOM)
