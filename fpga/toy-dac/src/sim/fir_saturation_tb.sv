@@ -17,9 +17,11 @@ module fir_saturation_tb;
     integer signal_kind = 0;
     real amplitude = 1.0, frequency = 1000.0, phase = 0.0;
     localparam real FS = 48000.0;
+    localparam integer COEFF_W = 24;            // ASRC coefficient width
+    localparam integer PROD_W  = COEFF_W + 32;  // ASRC product width
 
     asrc #(
-        .WIDTH(32), .COEFF_W(18), .PHASES(256), .TAPS(80),
+        .WIDTH(32), .COEFF_W(COEFF_W), .PHASES(256), .TAPS(80),
         .COEFF_FILE("frac_asrc.mem"), .MCLK_HZ(24_576_000),
         .OUT_DIV(64), .SAMP_SETPOINT(89), .SERVO_ENABLE(0),
         .STEP_NOMINAL(32'h2000_0000)
@@ -86,12 +88,12 @@ module fir_saturation_tb;
     // Sample the value at the exact cycle in which each filter rounds/clamps.
     // The fractional accumulator addition is independently widened to detect wrap.
 `define FRACTION_MON(NAME, ENGINE) \
-    wire signed [59:0] NAME``_pre = ($signed(ENGINE.acc) + 60'sd65536) >>> 17; \
+    wire signed [59:0] NAME``_pre = ($signed(ENGINE.acc) + (60'sd1 <<< (COEFF_W-2))) >>> (COEFF_W-1); \
     wire signed [61:0] NAME``_acc_next = \
         $signed({{2{ENGINE.acc[59]}}, ENGINE.acc}) + \
-        $signed({{12{ENGINE.prod0[49]}}, ENGINE.prod0}) + \
-        $signed({{12{ENGINE.prod1[49]}}, ENGINE.prod1}); \
-    wire signed [60:0] NAME``_round = $signed({ENGINE.acc[59], ENGINE.acc}) + 61'sd65536; \
+        $signed({{(62-PROD_W){ENGINE.prod0[PROD_W-1]}}, ENGINE.prod0}) + \
+        $signed({{(62-PROD_W){ENGINE.prod1[PROD_W-1]}}, ENGINE.prod1}); \
+    wire signed [60:0] NAME``_round = $signed({ENGINE.acc[59], ENGINE.acc}) + (61'sd1 <<< (COEFF_W-2)); \
     reg NAME``_check = 0; \
     reg signed [31:0] NAME``_expected = 0; \
     always @(posedge clk) begin \

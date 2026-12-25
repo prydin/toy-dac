@@ -19,7 +19,7 @@ actually costs the 2 dB and why.
 Chain modelled (matches root.v / asrc.v / halfband_up2.v):
 
   44.1 kHz sine
-     -> fractional_asrc  (256-phase x 64-tap polyphase, real coeffs)
+     -> fractional_asrc  (256-phase x 80-tap polyphase, real coeffs)
         to Fs_asrc                       (1.6875 MHz "old" | 843.75 kHz "new")
      -> halfband x2 cascade up to 6.75 MHz DSM-input rate
      -> zero-order hold x2 to the 13.5 MHz modulator rate
@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from dsm_model import FixedPointConfig, ModulatorCoeffs, simulate
+from frac_asrc_coeffs import COEFF_BITS_DEFAULT, TAPS_DEFAULT, read_mem, unpack_rows
 
 
 # --------------------------------------------------------------------- #
@@ -81,19 +82,8 @@ def deployed_coeffs() -> tuple[ModulatorCoeffs, FixedPointConfig]:
 # --------------------------------------------------------------------- #
 def load_polyphase(mem_path: Path) -> np.ndarray:
     """Return the 256 polyphase rows (phase, tap) as float, DC gain 1."""
-    vals = []
-    for line in mem_path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("//"):
-            continue
-        v = int(line, 16)
-        if v >= (1 << 17):          # 18-bit two's complement
-            v -= (1 << 18)
-        vals.append(v)
-    arr = np.array(vals, dtype=np.float64)
-    rows = arr.reshape(-1, 64)      # 257 rows (256 + sentinel)
-    banks = rows[:256] / float(1 << 17)   # coeffs sum to 2^17 per phase
-    return banks
+    rows = unpack_rows(read_mem(mem_path, TAPS_DEFAULT, COEFF_BITS_DEFAULT))  # 256 + sentinel
+    return rows[:256] / float(1 << (COEFF_BITS_DEFAULT - 1))   # DC gain 1 per phase
 
 
 def fractional_resample(x: np.ndarray, banks: np.ndarray,

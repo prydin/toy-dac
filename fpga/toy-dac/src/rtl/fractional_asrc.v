@@ -77,7 +77,7 @@
 
 module fractional_asrc #(
     parameter integer DATA_W      = 32,
-    parameter integer COEFF_W     = 18,
+    parameter integer COEFF_W     = 24,
     parameter integer PHASES      = 256,
     parameter integer TAPS        = 80,     // must be even
     parameter         COEFF_FILE  = "frac_asrc.mem",
@@ -192,7 +192,9 @@ module fractional_asrc #(
     // && primed                               (the ring was filled once,
     //                                          see below)
     // ----------------------------------------------------------------
-    reg signed [DATA_W-1:0] samp_mem [0:SAMP_DEPTH-1];
+    // Keep the ring in block RAM: with 24-bit coefficients Vivado otherwise
+    // picks distributed RAM, which costs ~800 LUTs on a nearly full device.
+    (* ram_style = "block" *) reg signed [DATA_W-1:0] samp_mem [0:SAMP_DEPTH-1];
     reg [SAMP_W-1:0]        wptr            = {SAMP_W{1'b0}};
     reg [15:0]              samples_in_cnt  = 16'd0;
     reg [15:0]              consumed_cnt    = 16'd0;

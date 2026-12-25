@@ -44,7 +44,7 @@ module fractional_asrc_tb;
 
     // â”€â”€ Parameters â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     localparam integer DATA_W       = 32;
-    localparam integer COEFF_W      = 18;
+    localparam integer COEFF_W      = 24;
     localparam integer PHASES       = 256;
     localparam integer TAPS         = 64;
     // Note: passed as a parameter override; xvlog (Verilog mode) accepts

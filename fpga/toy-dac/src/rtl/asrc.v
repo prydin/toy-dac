@@ -47,7 +47,7 @@
 
 module asrc #(
     parameter integer WIDTH         = 32,
-    parameter integer COEFF_W       = 18,
+    parameter integer COEFF_W       = 24,
     parameter integer PHASES        = 256,
     parameter integer TAPS          = 80,                 // even; two MAC lanes, so TAPS/2 <= OUT_DIV
     parameter         COEFF_FILE    = "frac_asrc.mem",

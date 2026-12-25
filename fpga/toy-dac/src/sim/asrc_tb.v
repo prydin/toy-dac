@@ -31,7 +31,7 @@ module asrc_tb;
 
     // ── Parameters ──────────────────────────────────────────────────
     localparam integer WIDTH         = 32;
-    localparam integer COEFF_W       = 18;
+    localparam integer COEFF_W       = 24;
     localparam integer PHASES        = 256;
     localparam integer TAPS          = 64;
     localparam integer OUT_DIV       = 64;

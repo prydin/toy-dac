@@ -588,9 +588,9 @@ wire asrc_enable = i2s_mode | dds_asrc_mode;
 
 asrc #(
     .WIDTH          (I2S_WORDLENGTH),
-    .COEFF_W        (18),
+    .COEFF_W        (24),
     .PHASES         (256),
-    .TAPS           (80),                          // flat to 20 kHz at 44.1k, ~104 dB image rejection
+    .TAPS           (80),                          // flat to 20 kHz at 44.1k, ~110 dB image rejection
     .COEFF_FILE     ("frac_asrc.mem"),
     .MCLK_HZ        (SCLK_HZ_NOM),
     .OUT_DIV        (ASRC_OUT_DIV),

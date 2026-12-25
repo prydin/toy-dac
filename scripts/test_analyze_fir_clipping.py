@@ -73,14 +73,14 @@ class FilterTests(unittest.TestCase):
         analyzer.stats = [[ClipStats(), ClipStats()] for _ in range(4)]
         analyzer.process(samples[300:])
         self.assertEqual([(stage[0].clipped, stage[1].clipped) for stage in analyzer.stats],
-                         [(2250, 2250), (1800, 1800), (2700, 2700), (3600, 3600)])
+                         [(900, 900), (900, 900), (1350, 1350), (1350, 1350)])
 
     def test_step_matches_rtl_counts(self):
         samples = np.where(np.arange(750) < 400, MAX_SAMPLE / SCALE, -1.0)
         expected = {
-            0: (2185, 1684, 2504, 3338),
-            1: (12, 6, 8, 12),
-            2: (0, 0, 0, 0),
+            0: (1057, 921, 1366, 1417),
+            1: (12, 6, 6, 9),
+            2: (4, 2, 4, 8),
         }
         for attenuation, counts in expected.items():
             analyzer = FIRAnalyzer(1, self.coefficients)

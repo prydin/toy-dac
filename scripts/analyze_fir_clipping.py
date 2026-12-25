@@ -12,6 +12,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import lfilter
 
+from frac_asrc_coeffs import read_mem, unpack_rows
 from interpolation_filter import (
     HALFBAND, Halfband, MAX_SAMPLE, MIN_SAMPLE, SCALE, quantize_and_clamp,
 )
@@ -20,25 +21,23 @@ from interpolation_filter import (
 COEFF_FILE = (Path(__file__).resolve().parent.parent / "fpga" / "toy-dac" /
               "src" / "rtl" / "frac_asrc.mem")
 PHASES = 256
-TAPS = 64
+TAPS = 80
+COEFF_BITS = 24
 ASRC_FACTOR = 8
-# 63 ASRC history samples plus the three halfband impulse responses.
-TAIL_FRAMES = 68
+# 79 ASRC history samples plus the three halfband impulse responses.
+TAIL_FRAMES = 84
 
 
 def load_coefficients(path: Path = COEFF_FILE) -> np.ndarray:
-    """Load the hardware's signed Q1.17 coefficient table."""
-    values = []
-    for line in path.read_text(encoding="ascii").splitlines():
-        line = line.split("//", 1)[0].strip()
-        if line:
-            value = int(line, 16)
-            if not 0 <= value < (1 << 18):
-                raise ValueError(f"invalid 18-bit coefficient in {path}: {line}")
-            values.append(value - (1 << 18) if value & (1 << 17) else value)
-    if len(values) != (PHASES + 1) * TAPS:
-        raise ValueError(f"expected {(PHASES + 1) * TAPS} coefficients in {path}, got {len(values)}")
-    return np.asarray(values, dtype=np.float64).reshape(PHASES + 1, TAPS) / (1 << 17)
+    """Load the hardware's signed Q1.23 table as (PHASES + 1, TAPS), sentinel last."""
+    words = [int(line, 16) for line in path.read_text(encoding="ascii").splitlines()
+             if line.strip() and not line.startswith("//")]
+    expected = (PHASES // 2 + 1) * TAPS // 2
+    if len(words) != expected:
+        raise ValueError(f"expected {expected} coefficient words in {path}, got {len(words)}")
+    if not all(0 <= word < 1 << (2 * COEFF_BITS) for word in words):
+        raise ValueError(f"coefficient word wider than {2 * COEFF_BITS} bits in {path}")
+    return unpack_rows(read_mem(path, TAPS, COEFF_BITS)) / (1 << (COEFF_BITS - 1))
 
 
 @dataclass

@@ -21,8 +21,8 @@ The signal chain is entirely made-from-scratch RTL:
   processing in separate clock domains, synchronizing family changes and
   coordinating mute, pipeline reset, and clock settling
 - **Automatic input rate detection** (32 / 44.1 / 48 kHz)
-- **Fractional-phase polyphase ASRC** — 256 phases × 64 taps × 18-bit
-  coefficients with 16-bit alpha lerp, single time-shared MAC, PI servo
+- **Fractional-phase polyphase ASRC** — 256 phases × 80 taps × 24-bit
+  coefficients with 16-bit alpha lerp, two time-shared MAC lanes, PI servo
   on the input ring-buffer fill — resampling onto an output grid at
   Fs<sub>out</sub> = sclk / 64 (8× the nominal input rate)
 - **4th-order CIFB ΔΣ modulator** (per channel) with TPDF dither,
@@ -266,7 +266,7 @@ blocks; the default block size can be changed with `--block-frames`.
 
 The report lists each channel and stage's output sample count, number and
 percentage of samples newly clipped at that stage, and longest consecutive
-clipped-output streak. Counts include 68 zero-valued input frames appended
+clipped-output streak. Counts include 84 zero-valued input frames appended
 to capture the filter tail, and the zero-history startup transient. The
 halfband counts and streaks include both the filtered even samples and the
 passthrough odd samples; odd samples cannot be newly clipped at that stage.

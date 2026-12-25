@@ -3,7 +3,7 @@
 Designs a single Kaiser-windowed-sinc lowpass prototype of length
 PHASES * TAPS_PER_PHASE samples in the "dense" time grid (PHASES taps
 per input sample), decomposes it into PHASES polyphase sub-filters,
-quantises to 18-bit signed, and writes a `$readmemh`-friendly .mem
+quantises to 24-bit signed, and writes a `$readmemh`-friendly .mem
 file with row-major layout plus a phase-0-shifted sentinel row at
 the end.
 
@@ -24,7 +24,7 @@ sentinel row: ROWS = PHASES/2 + 1. Each row of TAPS coefficients is
 split into a "lo" half (taps 0..HT-1) and a "hi" half (taps
 HT..TAPS-1), HT = TAPS/2, and each ROM word packs the pair
 {hi[c], lo[c]} = {tap HT+c, tap c} as 2*COEFF_BITS bits, one hex word
-per line (9 hex digits for 18-bit coefficients):
+per line (12 hex digits for 24-bit coefficients):
 
   word r*HT + c  =  {row r tap HT+c, row r tap c}
 
@@ -54,9 +54,9 @@ of Fs_in/2. The full 20 kHz band at 44.1 kHz needs the response flat to
 0.4535 Fs_in and >= ~100 dB rejection from 0.5465 Fs_in (the first
 image of 20 kHz), a transition of only 0.093 Fs_in. 64 taps/phase
 cannot do both (best Kaiser compromise is ~90 dB); 80 taps/phase with
-cutoff_frac 0.99 is flat to 20 kHz within 0.001 dB with ~104 dB image
-rejection, which is the 18-bit coefficient quantisation floor. The
-older 64-tap, cutoff_frac 0.9 table was -7.7 dB at 20 kHz.
+cutoff_frac 0.99 is flat to 20 kHz within 0.001 dB with ~110 dB image
+rejection, set by the Kaiser design; 24-bit coefficient quantisation is
+far below that (18-bit coefficients limited it to ~104 dB). The older 64-tap, cutoff_frac 0.9 table was -7.7 dB at 20 kHz.
 """
 
 from __future__ import annotations
@@ -69,10 +69,10 @@ import numpy as np
 
 PHASES_DEFAULT = 256
 TAPS_DEFAULT = 80
-COEFF_BITS_DEFAULT = 18
+COEFF_BITS_DEFAULT = 24
 # Kaiser beta target. With 80 taps/phase the transition centred at
-# 0.99 * Fs_in/2 spans ~0.45..0.55 Fs_in; 110 dB puts the stopband
-# below the 18-bit quantisation floor (~104 dB) across the image band.
+# 0.99 * Fs_in/2 spans ~0.45..0.55 Fs_in; 110 dB sets the
+# image rejection, well above the 24-bit quantisation floor.
 ATTEN_DEFAULT_DB = 110.0
 # Transition-band centre as a fraction of Fs_in/2 (see "Passband and
 # length" above). Not the passband edge.
