@@ -277,6 +277,187 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Connector:Conn_01x02_Pin"
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "J"
+				(at 0 2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "Conn_01x02_Pin"
+				(at 0 -5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Generic connector, single row, 01x02, script generated"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_locked" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "connector"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "Connector*:*_1x??_*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "Conn_01x02_Pin_1_1"
+				(rectangle
+					(start 0.8636 0.127)
+					(end 0 -0.127)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(rectangle
+					(start 0.8636 -2.413)
+					(end 0 -2.667)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 0) (xy 0.8636 0)
+					)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 -2.54) (xy 0.8636 -2.54)
+					)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(pin passive line
+					(at 5.08 0 180)
+					(length 3.81)
+					(name "Pin_1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 5.08 -2.54 180)
+					(length 3.81)
+					(name "Pin_2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Custom:PJRAN2X1U01AUX"
 			(pin_names
 				(offset 1.016)
@@ -1377,12 +1558,6 @@
 		(uuid "3ab797ed-0222-41dd-b90d-c1427a1c0083")
 	)
 	(junction
-		(at 224.79 129.54)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "3c6f10e9-4e24-4c40-a8b4-a3cd419c0040")
-	)
-	(junction
 		(at 185.42 148.59)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -1411,12 +1586,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "5441700f-acc0-4066-a714-b8cdf1abf008")
-	)
-	(junction
-		(at 227.33 71.12)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "5b8020c1-d6eb-47c6-a34c-69566382761a")
 	)
 	(junction
 		(at 115.57 135.89)
@@ -1744,13 +1913,13 @@
 	)
 	(wire
 		(pts
-			(xy 229.87 73.66) (xy 227.33 73.66)
+			(xy 222.25 71.12) (xy 224.79 71.12)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "117dbc2a-3e59-4691-b0e0-4b25267f993b")
+		(uuid "1518b66c-019c-4076-af52-cc5bfac3e47e")
 	)
 	(wire
 		(pts
@@ -1801,6 +1970,16 @@
 			(type default)
 		)
 		(uuid "1d92c0bf-4f39-433a-b0f7-5a727a9ab8b0")
+	)
+	(wire
+		(pts
+			(xy 224.79 71.12) (xy 224.79 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1ef15513-d3d5-4c45-9e43-48ff2ac0999b")
 	)
 	(wire
 		(pts
@@ -1924,6 +2103,16 @@
 	)
 	(wire
 		(pts
+			(xy 228.6 129.54) (xy 229.87 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2e788150-9e30-4bdf-9088-37572fde575b")
+	)
+	(wire
+		(pts
 			(xy 130.81 135.89) (xy 134.62 135.89)
 		)
 		(stroke
@@ -2024,13 +2213,23 @@
 	)
 	(wire
 		(pts
-			(xy 227.33 132.08) (xy 224.79 132.08)
+			(xy 229.87 132.08) (xy 224.79 132.08)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
 		(uuid "4013d5cb-6f46-4cbb-8ff3-7abff97bc49e")
+	)
+	(wire
+		(pts
+			(xy 228.6 114.3) (xy 231.14 114.3)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "40787000-07e1-41b7-aa06-550594833a39")
 	)
 	(wire
 		(pts
@@ -2104,13 +2303,13 @@
 	)
 	(wire
 		(pts
-			(xy 222.25 71.12) (xy 227.33 71.12)
+			(xy 229.87 58.42) (xy 223.52 58.42)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "5083655d-58dc-435f-bc2e-52ada1bb51a9")
+		(uuid "4f2ce42d-bd87-49a2-99c3-367b6852b3a7")
 	)
 	(wire
 		(pts
@@ -2164,23 +2363,13 @@
 	)
 	(wire
 		(pts
-			(xy 227.33 134.62) (xy 222.25 134.62)
+			(xy 229.87 134.62) (xy 222.25 134.62)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
 		(uuid "54eb3c67-4ff1-449c-9f03-c24edd60ce97")
-	)
-	(wire
-		(pts
-			(xy 227.33 71.12) (xy 229.87 71.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "564694f9-b0e8-45a4-b17f-bc254f0142be")
 	)
 	(wire
 		(pts
@@ -2221,6 +2410,16 @@
 			(type default)
 		)
 		(uuid "5ed889ba-7543-4e5e-903d-558cddc2f004")
+	)
+	(wire
+		(pts
+			(xy 228.6 114.3) (xy 228.6 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5f6cd20b-92b3-4542-9b6e-a56edce26360")
 	)
 	(wire
 		(pts
@@ -2274,6 +2473,16 @@
 	)
 	(wire
 		(pts
+			(xy 227.33 60.96) (xy 229.87 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "67f41e46-26bd-43b2-b1b2-c3b0d5ca5891")
+	)
+	(wire
+		(pts
 			(xy 171.45 59.69) (xy 175.26 59.69)
 		)
 		(stroke
@@ -2291,6 +2500,16 @@
 			(type default)
 		)
 		(uuid "6a599de1-b868-4f05-bceb-521244251163")
+	)
+	(wire
+		(pts
+			(xy 227.33 71.12) (xy 227.33 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6afdb9a5-24fc-4adb-8b64-60c575fb0c23")
 	)
 	(wire
 		(pts
@@ -2434,6 +2653,16 @@
 	)
 	(wire
 		(pts
+			(xy 229.87 71.12) (xy 227.33 71.12)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8589f076-2de3-4511-90f1-d79906d1932d")
+	)
+	(wire
+		(pts
 			(xy 134.62 180.34) (xy 134.62 176.53)
 		)
 		(stroke
@@ -2451,6 +2680,16 @@
 			(type default)
 		)
 		(uuid "88a9e085-d73e-47be-9885-bb28f0dc83ff")
+	)
+	(wire
+		(pts
+			(xy 224.79 73.66) (xy 229.87 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8bae88c1-aebb-43a8-9e86-c9da864bd335")
 	)
 	(wire
 		(pts
@@ -2491,6 +2730,16 @@
 			(type default)
 		)
 		(uuid "921c320d-475c-4bfb-bba6-ec5240aa3748")
+	)
+	(wire
+		(pts
+			(xy 224.79 111.76) (xy 224.79 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "92d78d88-408f-4cc0-9843-07b2d4bee84c")
 	)
 	(wire
 		(pts
@@ -2561,6 +2810,16 @@
 			(type default)
 		)
 		(uuid "9a778b88-482f-4854-a10c-fcecd0231159")
+	)
+	(wire
+		(pts
+			(xy 231.14 111.76) (xy 224.79 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9b208e4a-6a56-49b6-8426-386e8e51231f")
 	)
 	(wire
 		(pts
@@ -2764,16 +3023,6 @@
 	)
 	(wire
 		(pts
-			(xy 224.79 129.54) (xy 227.33 129.54)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bf972572-286f-4dcc-9bed-910cef3b544c")
-	)
-	(wire
-		(pts
 			(xy 74.93 48.26) (xy 78.74 48.26)
 		)
 		(stroke
@@ -2811,16 +3060,6 @@
 			(type default)
 		)
 		(uuid "c4918eb0-1d3b-4f92-b853-e5ae0a123d6d")
-	)
-	(wire
-		(pts
-			(xy 227.33 71.12) (xy 227.33 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c769188e-dc1a-432c-b789-ae0b94a72ff6")
 	)
 	(wire
 		(pts
@@ -3051,6 +3290,16 @@
 			(type default)
 		)
 		(uuid "e79253e8-ad1c-461f-b2f0-301fa95e683e")
+	)
+	(wire
+		(pts
+			(xy 223.52 58.42) (xy 223.52 62.23)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e9ed6329-aa78-4ff7-b55c-d198d96c570d")
 	)
 	(wire
 		(pts
@@ -3604,7 +3853,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 163.83 59.69 0)
 			(hide yes)
 			(show_name no)
@@ -4614,7 +4863,7 @@
 	)
 	(symbol
 		(lib_id "Custom:PJRAN2X1U01AUX")
-		(at 232.41 132.08 0)
+		(at 234.95 132.08 0)
 		(mirror y)
 		(unit 1)
 		(body_style 1)
@@ -4625,7 +4874,7 @@
 		(dnp no)
 		(uuid "4467cfe1-2cf1-435b-a9cc-494ae7da9131")
 		(property "Reference" "J5"
-			(at 241.3 133.9312 0)
+			(at 243.84 133.9312 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4636,7 +4885,7 @@
 			)
 		)
 		(property "Value" "AUDIO OUT"
-			(at 241.3 131.3912 0)
+			(at 243.84 131.3912 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4647,7 +4896,7 @@
 			)
 		)
 		(property "Footprint" "Custom:SWITCHCRAFT_PJRAN2X1U01AUX"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4659,7 +4908,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4670,7 +4919,7 @@
 			)
 		)
 		(property "Description" "3.20mm ID, 9.00mm OD _RCA_ Phono _RCA_ Jack Mono Connector Solder"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4682,7 +4931,7 @@
 			)
 		)
 		(property "MF" "Switchcraft Inc."
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4694,7 +4943,7 @@
 			)
 		)
 		(property "PACKAGE" "None"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4706,7 +4955,7 @@
 			)
 		)
 		(property "PRICE" "None"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4718,7 +4967,7 @@
 			)
 		)
 		(property "Check_prices" "https://www.snapeda.com/parts/PJRAN2X1U01AUX/SWITCHCRAFT/view-part/?ref=eda"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4730,7 +4979,7 @@
 			)
 		)
 		(property "SnapEDA_Link" "https://www.snapeda.com/parts/PJRAN2X1U01AUX/SWITCHCRAFT/view-part/?ref=snap"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4742,7 +4991,7 @@
 			)
 		)
 		(property "MP" "PJRAN2X1U01AUX"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4754,7 +5003,7 @@
 			)
 		)
 		(property "AVAILABILITY" "Unavailable"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4766,7 +5015,7 @@
 			)
 		)
 		(property "Description_1" "2 POS RA PH JK R-W G | Switchcraft PJRAN2X1U01AUX"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4778,7 +5027,7 @@
 			)
 		)
 		(property "Venor" ""
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4789,7 +5038,7 @@
 			)
 		)
 		(property "Have_It" " "
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4800,7 +5049,7 @@
 			)
 		)
 		(property "Ordered" "x"
-			(at 232.41 132.08 0)
+			(at 234.95 132.08 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5218,6 +5467,287 @@
 			(project "dac-ng"
 				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
 					(reference "R23")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector:Conn_01x02_Pin")
+		(at 234.95 58.42 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "46c1f956-eeb6-4869-b69b-e9c54427447b")
+		(property "Reference" "J6"
+			(at 231.648 63.754 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "7V UNREG"
+			(at 225.044 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical"
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x02, script generated"
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Venor" ""
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Vendor" "Amazon"
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Have_It" "x"
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Ordered" ""
+			(at 234.95 58.42 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "03af7727-a624-4bfa-ab79-ca8f5a442bb4")
+		)
+		(pin "1"
+			(uuid "2f53df34-cb77-43fc-8ece-03438f414fd7")
+		)
+		(instances
+			(project "dac-ng"
+				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
+					(reference "J6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 223.52 62.23 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4a4f66fc-16d2-4695-a3ac-e3da5189a8ec")
+		(property "Reference" "#PWR041"
+			(at 223.52 68.58 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 223.52 67.31 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 223.52 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 223.52 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 223.52 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "5d2ec14a-181c-485c-ba13-c623a49d2683")
+		)
+		(instances
+			(project "dac-ng"
+				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
+					(reference "#PWR041")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 224.79 115.57 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4d969e16-f1af-4baf-bd2e-072e6ccc79f6")
+		(property "Reference" "#PWR047"
+			(at 224.79 121.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 224.79 120.65 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 224.79 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 224.79 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 224.79 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "6b1c18d3-7f48-41dd-9f42-b2d1aa3ae097")
+		)
+		(instances
+			(project "dac-ng"
+				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
+					(reference "#PWR047")
 					(unit 1)
 				)
 			)
@@ -6046,7 +6576,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 99.06 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -6526,7 +7056,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 203.2 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -6850,7 +7380,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 203.2 129.54 0)
 			(hide yes)
 			(show_name no)
@@ -6970,7 +7500,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 113.03 176.53 0)
 			(hide yes)
 			(show_name no)
@@ -7054,6 +7584,131 @@
 				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
 					(reference "U8")
 					(unit 3)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector:Conn_01x02_Pin")
+		(at 236.22 111.76 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "9b110a5a-2b3c-426b-8d57-2e07c534e328")
+		(property "Reference" "J7"
+			(at 232.918 117.094 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "7V UNREG"
+			(at 226.314 115.57 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical"
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x02, script generated"
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Venor" ""
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Vendor" "Amazon"
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Have_It" "x"
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Ordered" ""
+			(at 236.22 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "5ac16a27-baa3-4070-a98c-7e4358c528d5")
+		)
+		(pin "1"
+			(uuid "8be553c3-eaef-4ba3-bd42-63de726a23a5")
+		)
+		(instances
+			(project "dac-ng"
+				(path "/b8959107-fd4f-4873-b1a7-58431a0115ac/586c161f-37c1-49d3-b234-0aa75a54b87a"
+					(reference "J7")
+					(unit 1)
 				)
 			)
 		)
@@ -7194,7 +7849,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 			(at 163.83 118.11 0)
 			(hide yes)
 			(show_name no)

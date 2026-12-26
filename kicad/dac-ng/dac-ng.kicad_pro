@@ -228,6 +228,7 @@
       ],
       "track_widths": [
         0.0,
+        0.25,
         0.5
       ],
       "tuning_pattern_settings": {
@@ -764,7 +765,7 @@
         "uuid": "b8959107-fd4f-4873-b1a7-58431a0115ac"
       }
     ],
-    "used_designators": "U6,U13-14,R31,R35,R37-40,#FLG8,J6,#PWR12,#PWR15,#PWR29,#PWR42-46,C6,C45-49",
+    "used_designators": "U6,U13-14,R31,R35,R37-43,#FLG8,J2,J6-9,#PWR12,#PWR15,#PWR29,#PWR41-52,C6-7,C10,C45-51",
     "variants": []
   },
   "sheets": [

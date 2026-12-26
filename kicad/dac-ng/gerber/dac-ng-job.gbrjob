@@ -3,18 +3,18 @@
     "GenerationSoftware": {
       "Vendor": "KiCad",
       "Application": "Pcbnew",
-      "Version": "10.0.1"
+      "Version": "10.0.6"
     },
-    "CreationDate": "2026-04-23T20:56:12-04:00"
+    "CreationDate": "2026-12-18T20:16:06-05:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
-      "Name": "dac",
-      "GUID": "6461632e-6b69-4636-9164-5f7063625858",
+      "Name": "dac-ng",
+      "GUID": "6461632d-6e67-42e6-9b69-6361645f7063",
       "Revision": "rev?"
     },
     "Size": {
-      "X": 91.49,
+      "X": 81.076,
       "Y": 81.33
     },
     "LayerNumber": 4,
@@ -27,7 +27,7 @@
       "PadToPad": 0.2,
       "PadToTrack": 0.2,
       "TrackToTrack": 0.2,
-      "MinLineWidth": 0.5,
+      "MinLineWidth": 0.2,
       "TrackToRegion": 0.5,
       "RegionToRegion": 0.5
     },
@@ -42,57 +42,57 @@
   ],
   "FilesAttributes": [
     {
-      "Path": "dac-F_Cu.gbr",
+      "Path": "dac-ng-F_Cu.gbr",
       "FileFunction": "Copper,L1,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-In1_Cu.gbr",
+      "Path": "dac-ng-In1_Cu.gbr",
       "FileFunction": "Copper,L2,Inr",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-In2_Cu.gbr",
+      "Path": "dac-ng-In2_Cu.gbr",
       "FileFunction": "Copper,L3,Inr",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-B_Cu.gbr",
+      "Path": "dac-ng-B_Cu.gbr",
       "FileFunction": "Copper,L4,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-F_Paste.gbr",
+      "Path": "dac-ng-F_Paste.gbr",
       "FileFunction": "SolderPaste,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-B_Paste.gbr",
+      "Path": "dac-ng-B_Paste.gbr",
       "FileFunction": "SolderPaste,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-F_Silkscreen.gbr",
+      "Path": "dac-ng-F_Silkscreen.gbr",
       "FileFunction": "Legend,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-B_Silkscreen.gbr",
+      "Path": "dac-ng-B_Silkscreen.gbr",
       "FileFunction": "Legend,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "dac-F_Mask.gbr",
+      "Path": "dac-ng-F_Mask.gbr",
       "FileFunction": "SolderMask,Top",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "dac-B_Mask.gbr",
+      "Path": "dac-ng-B_Mask.gbr",
       "FileFunction": "SolderMask,Bot",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "dac-Edge_Cuts.gbr",
+      "Path": "dac-ng-Edge_Cuts.gbr",
       "FileFunction": "Profile",
       "FilePolarity": "Positive"
     }
